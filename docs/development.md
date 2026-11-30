@@ -187,6 +187,9 @@ The application reads environment variables, and outside production also a `.env
 | `TRUSTED_PROXIES` | Optional list of IPs or networks; empty by default |
 | `MIGRATION_DATABASE_URL` | Read by the migration tool only |
 | `AUDIT_LOG_DIR` | Optional absolute path for the audit log; default `backend/logs/audit` |
+| `DEMO_MODE` | Turns off account and password changes; required in `production`, refused in `development` |
+| `CLIENT_IP_HEADER`, `CLIENT_IP_DIAGNOSTICS` | For a hosted copy behind a proxy; see [deployment](deployment.md) |
+| `WEB_DIST_DIR` | Optional absolute path of the built web client, which the API then serves |
 | `RATE_LIMIT_*` | Accepted only when `APP_ENV` is `test` |
 
 `ALLOWED_ORIGIN` is not a CORS setting: the frontend and API share one origin and CORS stays disabled. For local development open the site as `http://localhost:5173`, not `127.0.0.1`.

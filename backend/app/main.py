@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import http
+from app import http, web
 from app.audit import AuditLog
 from app.auth.passwords import PasswordService
 from app.auth.rate_limit import RateLimits
@@ -26,7 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        require_defined_target(settings.app_env)  # production has none yet: refuse to start
+        require_defined_target(settings.app_env)  # refuse to start without a database target
         app.state.audit.check()  # refuse to start if administrator actions cannot be recorded
         yield
         engine.dispose()
@@ -52,7 +52,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tickets_short=settings.rate_limit_tickets_short,
         tickets_daily=settings.rate_limit_tickets_daily,
     )
-    http.install(app, hsts=settings.secure_cookies)
+    http.install(
+        app, hsts=settings.secure_cookies, demo=settings.demo_mode,
+        web=settings.web_dist_dir is not None,
+    )
 
     @app.get("/api/v1/health")
     def health() -> dict[str, str]:
@@ -63,4 +66,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(users_router)
     app.include_router(tickets_router)
     app.include_router(dashboard_router)
+    if settings.web_dist_dir is not None:
+        web.mount(app, settings.web_dist_dir)  # last: it answers every other path
     return app

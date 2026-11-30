@@ -36,6 +36,9 @@ flowchart TB
 | Rules | `backend/app/*/service.py` | Authorization by object, ticket transitions, locking, transactions |
 | Storage | `backend/app/db`, `backend/migrations` | Models, constraints, grants, and a guard on which database and role may be used |
 
+In the [hosted demonstration](deployment.md) there is no development server: the API itself
+serves the built web client, behind the host's HTTPS proxy.
+
 ## Database
 
 ```mermaid

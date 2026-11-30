@@ -61,29 +61,32 @@ export function ResponsiveTable<Row>({
 }) {
   return (
     <>
-      <table className="card rise hidden w-full border-separate border-spacing-0 overflow-hidden text-left text-sm sm:table">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="bg-subtle">
-            {columns.map((column) => (
-              <th key={column.heading} scope="col" className="text-muted border-line border-b px-4 py-3 text-xs font-semibold tracking-wide uppercase">
-                {column.heading}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className="row-accent hover:bg-primary-tint/50">
+      {/* Columns that cannot shrink scroll inside the card, never the page. */}
+      <div className="card rise hidden overflow-x-auto sm:block">
+        <table className="w-full border-separate border-spacing-0 text-left text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr className="bg-subtle">
               {columns.map((column) => (
-                <td key={column.heading} className="border-line border-b px-4 py-3 align-middle break-words">
-                  {column.cell(row)}
-                </td>
+                <th key={column.heading} scope="col" className="text-muted border-line border-b px-4 py-3 text-xs font-semibold tracking-wide uppercase">
+                  {column.heading}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={rowKey(row)} className="row-accent hover:bg-primary-tint/50">
+                {columns.map((column) => (
+                  <td key={column.heading} className="border-line border-b px-4 py-3 align-middle break-words">
+                    {column.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <ul aria-label={caption} className="stagger space-y-2 sm:hidden">
         {rows.map((row) => (
           <li key={rowKey(row)} className="card p-4">

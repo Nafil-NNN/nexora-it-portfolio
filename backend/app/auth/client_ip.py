@@ -39,6 +39,20 @@ def client_address(peer: str, forwarded_for: Sequence[str], trusted: Sequence[st
     return peer
 
 
+def header_address(peer: str, values: Sequence[str], trusted: Sequence[str]) -> str:
+    """The one address a trusted proxy put in its own header, else the peer.
+
+    Only for a proxy that overwrites the header. Anything but exactly one address is ignored.
+    """
+    peer_address = _parse(peer)
+    if peer_address is None or len(values) != 1:
+        return peer
+    if not _trusted(peer_address, [ipaddress.ip_network(item) for item in trusted]):
+        return peer
+    address = _parse(values[0])
+    return peer if address is None else str(address)
+
+
 def limit_key(address: str) -> str:
     """One IPv4 address, or one IPv6 /64 network."""
     parsed = _parse(address.split("%")[0])

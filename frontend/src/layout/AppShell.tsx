@@ -9,9 +9,11 @@ import { NavLink } from 'react-router'
 import { ApiError, describeError } from '../api/errors.ts'
 import type { SessionUser } from '../api/types.ts'
 import { Button } from '../components/Button.tsx'
+import { DemoNotice } from '../components/DemoNotice.tsx'
 import { Alert, ErrorState } from '../components/feedback.tsx'
 import { FenceContext } from '../components/fence.ts'
 import { DashboardIcon, KeyIcon, Logo, SignOutIcon, TicketIcon, UsersIcon } from '../components/icons.tsx'
+import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { initials, ROLE_LABEL } from '../lib/format.ts'
 import { SignOutProblemContext, useSessionStore, type SignOutProblem } from '../session/context.ts'
 import { StaleError } from '../session/stale.ts'
@@ -112,7 +114,7 @@ function Navigation({
             </div>
           </div>
           <div className="flex flex-wrap gap-2 lg:flex-col">
-            {!user.must_change_password && (
+            {!user.must_change_password && !PUBLIC_DEMO && (
               <NavLink to="/change-password" className={LINK}>
                 <KeyIcon className="size-4" />
                 <span className="max-sm:sr-only">Change password</span>
@@ -179,6 +181,7 @@ export function AppShell({
       )}
       <main id="main" tabIndex={-1} className={user ? 'px-4 py-6 sm:px-6 lg:ml-64 lg:px-10 lg:py-8' : ''}>
         <div className={user ? 'mx-auto max-w-6xl space-y-4' : ''}>
+          {PUBLIC_DEMO && user && <DemoNotice />}
           {problemText && <Alert>{problemText}</Alert>}
           {(check === 'checking' || check === 'changing') && (
             <>

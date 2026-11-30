@@ -1,6 +1,6 @@
 # Security considerations and known limitations
 
-NEXORA IT is a portfolio simulation for **local use with synthetic data**. It has had no independent security audit and has no production clearance.
+NEXORA IT is a portfolio simulation for use with **synthetic data**, locally or as a restricted public demonstration. It has had no independent security audit and has no production clearance.
 
 ## What is in place
 
@@ -20,9 +20,21 @@ NEXORA IT is a portfolio simulation for **local use with synthetic data**. It ha
 
 API responses carry `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a restrictive content security policy. `Strict-Transport-Security` is added when secure cookies are used.
 
+## The public demonstration
+
+| Measure | Detail |
+|---|---|
+| Changes allowed | Sign in and out, and ticket work. The server refuses every other change, including passwords and accounts, whatever the interface shows |
+| Transport | HTTPS, `__Host-` Secure cookie, HSTS; the database is reached only over verified TLS |
+| Web client | Served by the API with a content security policy that allows nothing from elsewhere |
+| Database | One exact database name; the service holds only the low-privilege role |
+| Indexing | Search engines are told not to index it |
+
+Its own limits: demo passwords are shared, so anyone who has them can see and change tickets; text a visitor types stays until the next reset; anyone can lock a shared account for 15 minutes with wrong passwords; there is no bot protection. The client address used for sign-in limits depends on the host's proxy behaving as measured at setup.
+
 ## Accepted limitations
 
-Known and accepted for a local demonstration.
+Known and accepted for a demonstration.
 
 - **Content already on screen stays** until the tab makes a request, is told of a change or is shown again.
 - **Answers can arrive out of order.** A newer sign-in can be undone by a late cookie. The effect is a refusal or a sign-out, not access.
@@ -35,10 +47,10 @@ Known and accepted for a local demonstration.
 
 **Features:** no ticket history or note display, no search or assignee filter, no editing of title, description or priority, no email, attachments, SLA tracking or asset management.
 
-**Operation:** one API process; rate limits reset on restart; the audit log is not atomic with the database and is not tamper-evident; no backups, monitoring or database reset tool.
+**Operation:** one API process; rate limits reset on restart; the audit log is not atomic with the database and is not tamper-evident; no backups or monitoring; only the demonstration database has a reset tool.
 
-**Testing:** Windows 11, Chromium and local HTTP only. No real HTTPS deployment, no load or performance testing, no screen-reader check, no Firefox or Safari. Light theme only.
+**Testing:** browser tests on Windows 11 with Chromium; unit tests and the demo container also on Linux. No load testing, no screen-reader check, no Firefox or Safari. Light theme only.
 
 ## Before any public deployment
 
-See [deployment readiness](deployment.md#required-before-a-production-deployment).
+Only the demonstration is supported. See [what a real deployment would still need](deployment.md#not-a-production-system).

@@ -1,8 +1,8 @@
 """The API's database engine, guarded on every new connection.
 
 Before a connection is used, the real database and role must be an exact allowed pair for
-APP_ENV, and the role must have no more power than the application needs. No production
-target is defined yet, so production is refused.
+APP_ENV, and the role must have no more power than the application needs. The only
+production target is the public demonstration database.
 """
 
 from sqlalchemy import Engine, create_engine, event
@@ -13,17 +13,19 @@ from app.config import AppEnv, Settings
 from app.db.guard import GuardError
 
 LOCK_TIMEOUT_MS = 5000
+STATEMENT_TIMEOUT_MS = 15_000  # production only: bounds how long one statement may run
 # Connections for one API process. A request that cannot get one in time is told to retry.
 POOL_SIZE = 5
 MAX_OVERFLOW = 10
 POOL_TIMEOUT_SECONDS = 5
 
-# (APP_ENV, database, role) the API may run as. Nothing is listed for production.
+# (APP_ENV, database, role) the API may run as. Production is the public demonstration only.
 RUNTIME_TARGETS: frozenset[tuple[AppEnv, str, str]] = frozenset(
     {
         (AppEnv.DEVELOPMENT, "nexora_dev", "nexora_app"),
         (AppEnv.TEST, "nexora_test", "nexora_test_app"),
         (AppEnv.TEST, "nexora_e2e", "nexora_test_app"),
+        (AppEnv.PRODUCTION, "nexora_demo", "nexora_demo_app"),
     }
 )
 
@@ -119,6 +121,9 @@ def verify_connection(dbapi_connection, app_env: AppEnv) -> None:
 
 def create_app_engine(settings: Settings) -> Engine:
     """Build the engine. Nothing connects until the database is first needed."""
+    options = f"-c lock_timeout={LOCK_TIMEOUT_MS}"
+    if settings.app_env is AppEnv.PRODUCTION:
+        options += f" -c statement_timeout={STATEMENT_TIMEOUT_MS}"
     engine = create_engine(
         settings.database_url.get_secret_value(),
         pool_pre_ping=True,
@@ -126,7 +131,7 @@ def create_app_engine(settings: Settings) -> Engine:
         max_overflow=MAX_OVERFLOW,
         pool_timeout=POOL_TIMEOUT_SECONDS,
         hide_parameters=True,  # keeps hashes and tokens out of error messages and logs
-        connect_args={"connect_timeout": 10, "options": f"-c lock_timeout={LOCK_TIMEOUT_MS}"},
+        connect_args={"connect_timeout": 10, "options": options},
     )
 
     @event.listens_for(engine, "connect")

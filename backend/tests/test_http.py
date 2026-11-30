@@ -137,14 +137,18 @@ def test_security_headers(client):
     assert not any(name.startswith("access-control-") for name in headers)  # no CORS
 
 
+PRODUCTION = {"app_env": "production", "allowed_origin": "https://tickets.example.com", "demo_mode": True}
+
+
 def test_production_sends_hsts():
-    app = create_app(make_settings(app_env="production", allowed_origin="https://tickets.example.com"))
+    app = create_app(make_settings(**PRODUCTION))
 
     assert "strict-transport-security" in TestClient(app).get("/api/v1/health").headers
 
 
-def test_production_refuses_to_start_without_a_defined_database_target():
-    app = create_app(make_settings(app_env="production", allowed_origin="https://tickets.example.com"))
+def test_an_environment_without_a_database_target_refuses_to_start(monkeypatch):
+    monkeypatch.setattr("app.db.runtime.RUNTIME_TARGETS", frozenset())
+    app = create_app(make_settings(**PRODUCTION))
 
     with pytest.raises(GuardError, match="no database target"):
         with TestClient(app):
@@ -166,6 +170,7 @@ def test_cookie_flags(secure):
         settings = make_settings(
             app_env="production" if secure else "development",
             allowed_origin="https://tickets.example.com" if secure else ORIGIN,
+            demo_mode=secure,
         )
 
     class App:
@@ -193,6 +198,7 @@ ALLOWED = {
     (AppEnv.TEST, "nexora_test", "nexora_test_app"),
     (AppEnv.TEST, "nexora_e2e", "nexora_test_app"),
 }
+# The demonstration target is checked on its own in test_demo_mode.py.
 
 
 @pytest.mark.parametrize("app_env,database,role", PAIRS)

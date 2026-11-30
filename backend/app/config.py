@@ -13,7 +13,7 @@ import ipaddress
 import os
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Self, TypeVar
+from typing import Annotated, Literal, Self, TypeVar
 from urllib.parse import urlsplit
 
 from pydantic import SecretStr, ValidationError, field_validator, model_validator
@@ -22,6 +22,9 @@ from sqlalchemy.engine import make_url
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 DEFAULT_PORTS = {"http": 80, "https": 443}
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+# Anything else in a production database URL is refused: some parameters replace the host.
+PRODUCTION_URL_PARAMETERS = frozenset({"sslmode", "sslrootcert", "channel_binding"})
 AUDIT_LOG_DIR = Path(__file__).resolve().parents[1] / "logs" / "audit"  # ignored by Git
 
 
@@ -54,6 +57,15 @@ def _check_database_url(value: SecretStr) -> SecretStr:
     return value
 
 
+def _require_verified_tls(value: SecretStr) -> None:
+    """A production database elsewhere on the network is reached only over verified TLS."""
+    url = make_url(value.get_secret_value())
+    if set(url.query) - PRODUCTION_URL_PARAMETERS:
+        raise ValueError("The database URL may only carry sslmode, sslrootcert and channel_binding")
+    if url.host not in LOOPBACK_HOSTS and url.query.get("sslmode") != "verify-full":
+        raise ValueError("The database URL must use sslmode=verify-full in production")
+
+
 class Settings(BaseSettings):
     """Settings for the API process."""
 
@@ -64,6 +76,14 @@ class Settings(BaseSettings):
     allowed_origin: str
     trusted_proxies: Annotated[tuple[str, ...], NoDecode] = ()
     audit_log_dir: Path = AUDIT_LOG_DIR
+    # The public demonstration: shared accounts cannot be changed. Required in production.
+    demo_mode: bool = False
+    # The header in which a trusted proxy gives the visitor's address.
+    client_ip_header: Literal["x-forwarded-for", "cf-connecting-ip"] = "x-forwarded-for"
+    # Logs the addresses seen at sign-in, for setting up trusted proxies. Otherwise leave off.
+    client_ip_diagnostics: bool = False
+    # The built web client. When set, the API serves it from the same origin.
+    web_dist_dir: Path | None = None
 
     # Test-only overrides. None means "use the built-in default".
     rate_limit_login_per_ip: int | None = None
@@ -108,6 +128,13 @@ class Settings(BaseSettings):
             raise ValueError("must be an absolute path")
         return value
 
+    @field_validator("web_dist_dir")
+    @classmethod
+    def _web_dist_dir(cls, value: Path | None) -> Path | None:
+        if value is not None and not value.is_absolute():
+            raise ValueError("must be an absolute path")
+        return value
+
     @field_validator("trusted_proxies", mode="before")
     @classmethod
     def _split_proxies(cls, value: object) -> object:
@@ -139,8 +166,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _environment_rules(self) -> Self:
-        if self.app_env is AppEnv.PRODUCTION and not self.allowed_origin.startswith("https://"):
-            raise ValueError("ALLOWED_ORIGIN must use https in production")
+        if self.app_env is AppEnv.PRODUCTION:
+            if not self.allowed_origin.startswith("https://"):
+                raise ValueError("ALLOWED_ORIGIN must use https in production")
+            if not self.demo_mode:
+                raise ValueError("DEMO_MODE must be true in production: only the demo is deployed")
+            _require_verified_tls(self.database_url)
+        if self.demo_mode and self.app_env is AppEnv.DEVELOPMENT:
+            raise ValueError("DEMO_MODE is for production and test only")
+        if self.client_ip_diagnostics and not self.demo_mode:
+            raise ValueError("CLIENT_IP_DIAGNOSTICS is allowed only in demo mode")
+        if self.client_ip_header != "x-forwarded-for" and not self.trusted_proxies:
+            raise ValueError("CLIENT_IP_HEADER needs TRUSTED_PROXIES")
         overrides = (
             self.rate_limit_login_per_ip,
             self.rate_limit_login_global,
@@ -173,6 +210,12 @@ class MigrationSettings(BaseSettings):
     @classmethod
     def _migration_url(cls, value: SecretStr) -> SecretStr:
         return _check_database_url(value)
+
+    @model_validator(mode="after")
+    def _transport(self) -> Self:
+        if self.app_env is AppEnv.PRODUCTION:
+            _require_verified_tls(self.migration_database_url)
+        return self
 
 
 S = TypeVar("S", Settings, MigrationSettings)

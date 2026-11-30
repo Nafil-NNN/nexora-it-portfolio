@@ -126,6 +126,14 @@ for (const width of [1280, 320]) {
     test(`${name} at ${width} px: no axe findings, no sideways scrolling`, async ({ page, api }) => {
       await page.setViewportSize({ width, height: 700 })
       await show(page, api)
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.playState !== 'paused')
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      )
       const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze()
       expect(violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
       const overflow = await page.evaluate(

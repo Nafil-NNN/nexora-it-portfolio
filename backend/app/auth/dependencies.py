@@ -10,6 +10,7 @@ security checks, so that a refused request is never answered with a validation e
 """
 
 import hmac
+import logging
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -17,7 +18,7 @@ from fastapi import Depends, Request
 from pydantic import BaseModel, ValidationError
 
 from app.auth import sessions
-from app.auth.client_ip import client_address, limit_key
+from app.auth.client_ip import client_address, header_address, limit_key
 from app.auth.sessions import Identity
 from app.errors import (
     ApiError,
@@ -30,6 +31,8 @@ from app.errors import (
 CSRF_HEADER = "x-csrf-token"
 SESSION_REF_HEADER = "x-session-ref"
 MAX_BODY_BYTES = 16 * 1024
+
+logger = logging.getLogger("nexora.client_ip")
 
 Model = TypeVar("Model", bound=BaseModel)
 
@@ -128,13 +131,26 @@ def ready_verified_identity(identity: Identity = Depends(verified_identity)) -> 
     return identity
 
 
+def visitor_address(request: Request) -> str:
+    """Where a sign-in attempt comes from, as far as the configured proxies can be believed."""
+    settings = request.app.state.settings
+    peer = request.client.host if request.client else "unknown"
+    read = client_address if settings.client_ip_header == "x-forwarded-for" else header_address
+    address = read(peer, request.headers.getlist(settings.client_ip_header), settings.trusted_proxies)
+    if settings.client_ip_diagnostics:
+        logger.warning(
+            "client address check: peer=%s x-forwarded-for=%r cf-connecting-ip=%r used=%s",
+            peer,
+            [value[:200] for value in request.headers.getlist("x-forwarded-for")][:5],
+            [value[:60] for value in request.headers.getlist("cf-connecting-ip")][:5],
+            address,
+        )
+    return address
+
+
 def login_gate(request: Request, _origin: None = Depends(require_origin)) -> None:
     """Every sign-in attempt with the right Origin is counted, before anything else is looked at."""
-    peer = request.client.host if request.client else "unknown"
-    address = client_address(
-        peer, request.headers.getlist("x-forwarded-for"), request.app.state.settings.trusted_proxies
-    )
-    request.app.state.limits.login_attempt(limit_key(address))
+    request.app.state.limits.login_attempt(limit_key(visitor_address(request)))
 
 
 def _too_large() -> ApiError:

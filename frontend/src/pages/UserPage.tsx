@@ -5,6 +5,7 @@ import type { Account, Role, SessionUser, UpdateAccountRequest } from '../api/ty
 import { AccountState } from '../components/AccountState.tsx'
 import { Button } from '../components/Button.tsx'
 import { Dialog } from '../components/Dialog.tsx'
+import { DemoRestriction } from '../components/DemoNotice.tsx'
 import { DialogDismiss } from '../components/DialogDismiss.tsx'
 import { Alert } from '../components/feedback.tsx'
 import { SelectField, TextField } from '../components/fields.tsx'
@@ -14,6 +15,7 @@ import { ResourceView } from '../components/ResourceView.tsx'
 import { TemporaryPassword } from '../components/TemporaryPassword.tsx'
 import { useAction } from '../data/useAction.ts'
 import { useResource } from '../data/useResource.ts'
+import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { initials, passwordProblem, ROLE_LABEL } from '../lib/format.ts'
 
 type Asking = 'deactivate' | 'reactivate' | 'reset' | null
@@ -122,7 +124,11 @@ export function UserPage({ user, id }: { user: SessionUser; id: number }) {
                 </div>
               </section>
 
-              <div className="stagger grid gap-6 lg:grid-cols-2">
+              {PUBLIC_DEMO && (
+                <DemoRestriction>This account cannot be changed in the demonstration.</DemoRestriction>
+              )}
+
+              <fieldset disabled={PUBLIC_DEMO} className="stagger grid min-w-0 gap-6 lg:grid-cols-2">
                 <form
                   className="card space-y-4 p-6"
                   onSubmit={(event) => {
@@ -185,7 +191,7 @@ export function UserPage({ user, id }: { user: SessionUser; id: number }) {
                     </>
                   )}
                 </section>
-              </div>
+              </fieldset>
             </div>
           )
         }}

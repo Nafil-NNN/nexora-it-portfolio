@@ -4,9 +4,9 @@
 
 A role-based IT help-desk ticketing application built with **React, TypeScript, FastAPI and PostgreSQL**.
 
-[Watch the walkthrough (73 s)](docs/media/demo-walkthrough.mp4) · [Architecture](docs/architecture.md) · [Security](docs/security.md) · [Deployment](docs/deployment.md) · [Development guide](docs/development.md)
+[Watch the walkthrough (73 s)](docs/media/demo-walkthrough.mp4) · [Architecture](docs/architecture.md) · [Security](docs/security.md) · [Public demonstration](docs/deployment.md) · [Development guide](docs/development.md)
 
-> A portfolio application for local use with synthetic data. It is not deployed and is not a production system.
+> A portfolio application with synthetic data. It is not a production system. A restricted hosted demonstration is [prepared](docs/deployment.md); no public link is offered yet.
 
 ## The problem
 
@@ -49,6 +49,7 @@ More screens: [sign in](docs/media/screenshots/01-sign-in.png), [new ticket](doc
 - Dashboard counts limited to what each role may see.
 - Account administration: create, edit, change role, deactivate, reactivate, reset password.
 - Responsive from 320 px, keyboard operable, with motion that respects "reduce motion".
+- A restricted demonstration mode in which the server refuses every account and password change.
 
 Not included: ticket history screen, search, attachments, email, SLA tracking, asset management.
 
@@ -67,6 +68,7 @@ flowchart LR
 | API | Python 3.14, FastAPI, Pydantic, SQLAlchemy 2, psycopg 3, Argon2id |
 | Database | PostgreSQL 18, Alembic migrations |
 | Tests | pytest, Vitest, Playwright, axe |
+| Delivery | Docker image, GitHub Actions on Linux; free plans of Render and Neon for the demonstration |
 
 [Architecture](docs/architecture.md) covers the system diagram, database ERD, sign-in and session flow, permissions, ticket lifecycle and design trade-offs.
 
@@ -87,18 +89,18 @@ Argon2id passwords, revocable sessions, Origin and CSRF checks, server-side auth
 
 | Suite | Tests |
 |---|---|
-| Backend unit | 768 |
+| Backend unit | 939 |
 | Database, authorization and concurrency, on real PostgreSQL | 921 |
-| Database tooling, on a throwaway server | 267 (2 deselected) |
+| Database tooling and demonstration reset, on a throwaway server | 299 (2 deselected) |
 | Web client unit | 313 |
 | Browser, with a stand-in API, including axe accessibility checks | 105 |
 | Browser, with the real API and database | 23 |
 
-Latest recorded results, all passing, as of November 2026. Tests are run locally: there is no continuous integration yet and coverage is not measured. Tested on Windows 11 with Chromium.
+All passed at their latest run (November 2026); the real-database browser journeys and part of the tooling suite were last run before the demonstration mode was added. Continuous integration runs the unit and stand-in browser tests on Linux and checks the demonstration image against PostgreSQL 18. Coverage is not measured; browsers other than Chromium are untested.
 
 ## Run it locally
 
-**You need:** Windows 11 (other systems are untested), Python 3.14, Node.js 24, PostgreSQL 18 and Git.
+**You need:** Windows 11 (the steps below are untested elsewhere), Python 3.14, Node.js 24, PostgreSQL 18 and Git.
 
 1. **Install dependencies** (PowerShell, from the repository root):
 
@@ -152,6 +154,8 @@ frontend/   Web client and its unit tests
 tests/      Browser tests
 docs/       Documentation and media
 .vscode/    Tasks that start the application
+.github/    Continuous integration
+Dockerfile  The demonstration image (with render.yaml for hosting)
 ```
 
 ## Development approach
