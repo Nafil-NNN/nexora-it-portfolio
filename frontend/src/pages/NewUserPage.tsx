@@ -4,11 +4,13 @@ import * as api from '../api/operations.ts'
 import type { Account, Role } from '../api/types.ts'
 import { Button } from '../components/Button.tsx'
 import { buttonClass } from '../components/buttonClass.ts'
+import { DemoRestriction } from '../components/DemoNotice.tsx'
 import { Alert, ErrorSummary, type Problem } from '../components/feedback.tsx'
 import { SelectField, TextField } from '../components/fields.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { TemporaryPassword } from '../components/TemporaryPassword.tsx'
 import { useAction } from '../data/useAction.ts'
+import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { passwordProblem, ROLE_LABEL } from '../lib/format.ts'
 
 const EMPTY = { email: '', full_name: '', role: 'employee' as Role, temporary_password: '' }
@@ -45,6 +47,7 @@ export function NewUserPage() {
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <PageHeader title="New user" description="The account starts with a temporary password." />
+      {PUBLIC_DEMO && <DemoRestriction>Creating accounts is turned off in this demonstration.</DemoRestriction>}
       {created && (
         <Alert tone="success">
           Account created for {created.full_name}. Give them the temporary password privately.{' '}
@@ -91,7 +94,7 @@ export function NewUserPage() {
           <Link to="/admin/users" className={buttonClass('secondary')}>
             Cancel
           </Link>
-          <Button type="submit" busy={action.busy}>
+          <Button type="submit" busy={action.busy} disabled={PUBLIC_DEMO}>
             Create account
           </Button>
         </div>

@@ -15,6 +15,7 @@ def client(app_env: str) -> TestClient:
         app_env=app_env,
         database_url="postgresql+psycopg://nexora_app@localhost/nexora_dev",
         allowed_origin="https://tickets.example.com",
+        demo_mode=app_env == "production",
     )
     return TestClient(create_app(settings))
 

@@ -13,7 +13,10 @@ VALID = {
     "DATABASE_URL": APP_URL,
     "ALLOWED_ORIGIN": "http://localhost:5173",
 }
-PRODUCTION = {**VALID, "APP_ENV": "production", "ALLOWED_ORIGIN": "https://tickets.example.com"}
+PRODUCTION = {
+    **VALID, "APP_ENV": "production", "ALLOWED_ORIGIN": "https://tickets.example.com",
+    "DEMO_MODE": "true",
+}
 
 
 @pytest.fixture

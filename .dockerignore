@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies is sent to the build.
+*
+!backend/requirements.lock
+!backend/app/
+!frontend/
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*
+**/logs

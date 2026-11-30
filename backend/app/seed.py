@@ -181,7 +181,7 @@ class _Seeding:
 
     def __init__(
         self,
-        factory: sessionmaker[OrmSession] | None,  # set once the transaction is open
+        factory: sessionmaker[OrmSession],
         hasher: PasswordService,
         passwords: SeedPasswords,
         step: Callable[[str], None],
@@ -306,7 +306,6 @@ def _seed(
 ) -> SeedResult:
     passwords.check()
     audit.check()  # do not change accounts that could not be recorded
-    work = _Seeding(None, hasher or PasswordService(), passwords, step)
     try:
         with engine.connect() as connection:
             outer = connection.begin()
@@ -324,17 +323,7 @@ def _seed(
                     outer.rollback()
                     return SeedResult(ALREADY_SEEDED, further_tickets=further)
 
-                # Each service's "transaction" becomes a savepoint: nothing commits on its own.
-                work.factory = sessionmaker(
-                    bind=connection, join_transaction_mode="create_savepoint",
-                    expire_on_commit=False, autoflush=False,
-                )
-                work.accounts()
-                work.tickets()
-                work.leavers()
-                work.sign_out()
-                if not connection.in_transaction() or not outer.is_active:
-                    raise RuntimeError("the outer transaction ended early")
+                work = populate(connection, outer, hasher or PasswordService(), passwords, step)
                 commit.state = UNCERTAIN  # until the commit returns, nothing is known
                 outer.commit()
                 commit.state = COMMITTED
@@ -357,6 +346,29 @@ def _seed(
         SEEDED, accounts=len(data.ACCOUNTS), tickets=len(data.TICKETS),
         audit_failures=audit.failures - failures,
     )
+
+
+def populate(
+    connection: Connection,
+    outer,
+    hasher: PasswordService,
+    passwords: SeedPasswords,
+    step: Callable[[str], None],
+) -> _Seeding:
+    """Create the demo set inside the caller's open transaction. The caller commits it."""
+    # Each service's "transaction" becomes a savepoint: nothing commits on its own.
+    factory = sessionmaker(
+        bind=connection, join_transaction_mode="create_savepoint",
+        expire_on_commit=False, autoflush=False,
+    )
+    work = _Seeding(factory, hasher, passwords, step)
+    work.accounts()
+    work.tickets()
+    work.leavers()
+    work.sign_out()
+    if not connection.in_transaction() or not outer.is_active:
+        raise RuntimeError("the outer transaction ended early")
+    return work
 
 
 def engine_for(

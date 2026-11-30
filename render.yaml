@@ -1,0 +1,21 @@
+# The public demonstration on Render's free plan. Values marked sync: false are typed into the
+# Render dashboard and never stored in this repository.
+services:
+  - type: web
+    name: nexora-it-demo
+    runtime: docker
+    plan: free # never leave this out: the default is a paid plan
+    region: singapore
+    branch: main
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: DATABASE_URL # the application role only, never the owner
+        sync: false
+      - key: ALLOWED_ORIGIN # the exact https address of this service
+        sync: false
+      # TRUSTED_PROXIES and CLIENT_IP_HEADER are added in the dashboard after the address check.

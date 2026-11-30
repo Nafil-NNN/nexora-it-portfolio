@@ -12,6 +12,7 @@ MIGRATION_TARGETS: dict[tuple[AppEnv, str, str], str] = {
     (AppEnv.DEVELOPMENT, "nexora_dev", "nexora_owner"): "nexora_app",
     (AppEnv.TEST, "nexora_test", "nexora_test_owner"): "nexora_test_app",
     (AppEnv.TEST, "nexora_e2e", "nexora_test_owner"): "nexora_test_app",
+    (AppEnv.PRODUCTION, "nexora_demo", "nexora_demo_owner"): "nexora_demo_app",
 }
 
 

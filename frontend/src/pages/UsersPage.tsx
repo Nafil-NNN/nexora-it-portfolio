@@ -9,7 +9,9 @@ import { SelectField } from '../components/fields.tsx'
 import { PlusIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { ResourceView } from '../components/ResourceView.tsx'
+import { DemoRestriction } from '../components/DemoNotice.tsx'
 import { useResource } from '../data/useResource.ts'
+import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { initials, ROLE_LABEL } from '../lib/format.ts'
 
 const PAGE_SIZE = 10
@@ -40,12 +42,15 @@ export function UsersPage() {
         title="Users"
         description="Accounts, roles and access."
         actions={
-          <Link to="/admin/users/new" className={buttonClass()}>
-            <PlusIcon className="size-4" />
-            New user
-          </Link>
+          PUBLIC_DEMO ? undefined : (
+            <Link to="/admin/users/new" className={buttonClass()}>
+              <PlusIcon className="size-4" />
+              New user
+            </Link>
+          )
         }
       />
+      {PUBLIC_DEMO && <DemoRestriction>Creating and changing accounts is turned off in this demonstration.</DemoRestriction>}
       <div className="card grid gap-4 p-4 sm:grid-cols-[14rem_14rem]">
         <SelectField
           label="Role"

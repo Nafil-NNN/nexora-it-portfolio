@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../components/Button.tsx'
+import { DemoRestriction } from '../components/DemoNotice.tsx'
 import { Alert, ErrorSummary, type Problem } from '../components/feedback.tsx'
 import { PasswordField } from '../components/fields.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { problemOf } from '../data/problem.ts'
+import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { passwordProblem } from '../lib/format.ts'
 import { useSession, useSessionStore } from '../session/context.ts'
 
@@ -80,6 +82,9 @@ export function ChangePasswordPage() {
           </Link>
         </Alert>
       )}
+      {PUBLIC_DEMO && (
+        <DemoRestriction>Demo passwords are shared, so they cannot be changed here.</DemoRestriction>
+      )}
       <ErrorSummary problems={problems} />
       <form noValidate className="card space-y-5 p-6" onSubmit={(event) => void submit(event)}>
         <PasswordField
@@ -107,7 +112,7 @@ export function ChangePasswordPage() {
           onChange={set('again')}
           error={problem('repeat-password')}
         />
-        <Button type="submit" busy={busy}>
+        <Button type="submit" busy={busy} disabled={PUBLIC_DEMO}>
           Change password
         </Button>
       </form>

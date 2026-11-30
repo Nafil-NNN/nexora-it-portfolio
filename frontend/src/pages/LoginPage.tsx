@@ -3,8 +3,10 @@ import { Button } from '../components/Button.tsx'
 import { Alert } from '../components/feedback.tsx'
 import { PasswordField, TextField } from '../components/fields.tsx'
 import { BoltIcon, ChartIcon, Logo, ShieldIcon } from '../components/icons.tsx'
+import { DemoNotice } from '../components/DemoNotice.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { problemOf } from '../data/problem.ts'
+import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { useSession, useSessionStore } from '../session/context.ts'
 
 const HIGHLIGHTS = [
@@ -102,7 +104,11 @@ export function LoginPage() {
             <Logo />
             <p className="font-display font-bold tracking-wide">NEXORA IT</p>
           </div>
-          <PageHeader title="Sign in" description="Use your work account to continue." />
+          <PageHeader
+            title="Sign in"
+            description={PUBLIC_DEMO ? 'Use a demo account to continue.' : 'Use your work account to continue.'}
+          />
+          {PUBLIC_DEMO && <DemoNotice />}
           {ended && <Alert tone="info">Your session ended. Sign in again.</Alert>}
           {message && <Alert>{message}</Alert>}
           <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
@@ -124,7 +130,11 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
-          <p className="text-muted text-sm">Forgotten your password? Ask an administrator to reset it.</p>
+          <p className="text-muted text-sm">
+            {PUBLIC_DEMO
+              ? 'Demo accounts are listed with the project.'
+              : 'Forgotten your password? Ask an administrator to reset it.'}
+          </p>
         </div>
       </div>
       <Showcase />
