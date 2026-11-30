@@ -1,0 +1,5 @@
+# Development and test dependencies.
+-r requirements.txt
+# Kept below 0.29 to stay inside Starlette's declared range.
+httpx==0.28.1
+pytest==9.2.0

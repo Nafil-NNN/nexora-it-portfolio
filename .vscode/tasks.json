@@ -1,0 +1,33 @@
+{
+  // Terminal > Run Task. No password is stored here: the API task asks for it, hidden.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "NEXORA: API (nexora_dev)",
+      "detail": "Asks for the nexora_app database password. Stop with Ctrl+C.",
+      "type": "process",
+      "command": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
+      "args": ["scripts/run_dev_api.py"],
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "focus": true, "reveal": "always", "group": "nexora" }
+    },
+    {
+      "label": "NEXORA: Web client",
+      "detail": "http://localhost:5173. Stop with Ctrl+C.",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "focus": false, "reveal": "always", "group": "nexora" }
+    },
+    {
+      "label": "NEXORA: Start both",
+      "dependsOn": ["NEXORA: API (nexora_dev)", "NEXORA: Web client"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    }
+  ]
+}

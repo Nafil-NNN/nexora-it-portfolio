@@ -1,0 +1,61 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+.pgpass
+pgpass.conf
+
+# Database dumps and local data
+*.dump
+*.backup
+*.sqlite
+*.sqlite3
+*.db
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node and frontend
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Playwright output and saved login state
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# Logs and temporary files
+logs/
+*.log
+tmp/
+*.tmp
+.cache/
+
+# IDE and operating system
+.vscode/*
+!.vscode/tasks.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
