@@ -103,6 +103,97 @@ def check_role_passwords(owner_password: str, app_password: str) -> None:
         raise DemoRefused("The two database role passwords must differ")
 
 
+def safe_reason(error: psycopg.Error, *passwords: str) -> str:
+    """Why the server or the client library refused: never a statement, never a password."""
+    if error.sqlstate:  # a statement was refused: its primary message only, not its text
+        message = error.diag.message_primary or ""
+    else:  # the connection failed: the first attempt is enough
+        message = str(error).split("Multiple connection attempts failed")[0]
+    message = " ".join(message.split()) or "no message"
+    if any(password and password in message for password in passwords):
+        return "reason withheld because it contained a password"
+    return message
+
+
+def _read_only(target: Target, database: str, user: str, password: str) -> psycopg.Connection:
+    connection = psycopg.connect(
+        host=target.host, port=target.port, dbname=database, user=user, password=password,
+        connect_timeout=15, **dict(target.tls),
+    )
+    connection.read_only = True
+    return connection
+
+
+def diagnose(
+    target: Target,
+    *,
+    admin_user: str,
+    admin_password: str,
+    admin_database: str,
+    owner_password: Callable[[], str],
+    report: Callable[[str], None],
+) -> bool:
+    """Say what exists on the server, in read-only transactions. True if provisioning left nothing.
+
+    owner_password is asked for only if the demo database exists, to look inside it.
+    """
+    try:
+        with _read_only(target, admin_database, admin_user, admin_password) as admin:
+            version, createdb, createrole, project = admin.execute(
+                "SELECT current_setting('server_version'), rolcreatedb, rolcreaterole,"
+                " current_setting('neon.project_id', true)"
+                " FROM pg_roles WHERE rolname = current_user").fetchone()
+            roles = admin.execute(
+                "SELECT rolname, rolcanlogin, rolsuper OR rolcreatedb OR rolcreaterole"
+                " OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname = ANY(%s)"
+                " ORDER BY rolname", ([OWNER, APP],)).fetchall()
+            members = admin.execute(
+                "SELECT r.rolname, m.rolname, a.set_option, a.inherit_option"
+                " FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid"
+                " JOIN pg_roles m ON m.oid = a.member WHERE r.rolname = ANY(%s)"
+                " ORDER BY 1, 2", ([OWNER, APP],)).fetchall()
+            database = admin.execute(
+                "SELECT pg_get_userbyid(datdba), shobj_description(oid, 'pg_database')"
+                " FROM pg_database WHERE datname = %s", (DATABASE,)).fetchone()
+    except psycopg.Error as error:
+        raise DemoRefused(
+            f"Could not inspect as {admin_user}: {safe_reason(error, admin_password)}"
+        ) from None
+
+    report(f"signed in as {admin_user} over verified TLS; PostgreSQL {version}")
+    report(f"{admin_user} may create databases: {createdb}; roles: {createrole}")
+    report("server reports project id: " + (
+        "not reported" if not project else
+        "matches" if project == target.project_id else "DIFFERENT from the one entered"))
+    for name in (OWNER, APP):
+        found = next((r for r in roles if r[0] == name), None)
+        report(f"role {name}: " + (
+            "does not exist" if found is None else
+            f"EXISTS, can sign in: {found[1]}, extra privileges: {found[2]}"))
+    for role, member, can_set, inherits in members:
+        report(f"membership: {member} in {role}, set role: {can_set}, inherit: {inherits}")
+    if database is None:
+        report(f"database {DATABASE}: does not exist")
+        return not roles
+    report(f"database {DATABASE}: EXISTS, owner {database[0]}, label "
+           f"{'matches' if database[1] == target.label else 'missing or different'}")
+
+    password = owner_password()
+    try:
+        with _read_only(target, DATABASE, OWNER, password) as owner:
+            tables = [row[0] for row in owner.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")]
+            report(f"signed in as {OWNER}; tables: {', '.join(tables) or 'none'}")
+            for table in DATA_TABLES:
+                if table in tables:
+                    count = owner.execute(sql.SQL("SELECT count(*) FROM public.{}").format(
+                        sql.Identifier(table))).fetchone()[0]
+                    report(f"rows in {table}: {count}")
+    except psycopg.Error as error:
+        report(f"could not look inside as {OWNER}: {safe_reason(error, password)}")
+    return False
+
+
 def engine_for(target: Target, role: str, password: str) -> Engine:
     url = URL.create(
         "postgresql+psycopg", username=role, password=password, host=target.host,
@@ -192,11 +283,13 @@ def provision(
     """
     check_role_passwords(owner_password, app_password)
     tls = dict(target.tls)
+    step = "signing in as the admin role"
     try:
         with psycopg.connect(
             host=target.host, port=target.port, dbname=admin_database, user=admin_user,
             password=admin_password, autocommit=True, connect_timeout=15, **tls,
         ) as admin:
+            step = "checking what exists"
             taken = admin.execute(
                 "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = %s)"
                 " OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ANY(%s))",
@@ -207,17 +300,22 @@ def provision(
                     "The demo database or one of its roles already exists. Nothing was changed."
                 )
             names = {"d": sql.Identifier(DATABASE), "o": sql.Identifier(OWNER), "a": sql.Identifier(APP)}
+            step = "creating the roles"
             for role, password in ((OWNER, owner_password), (APP, app_password)):
                 admin.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
                     sql.Identifier(role), sql.Literal(password)))
+            step = "granting the owner role"
             admin.execute(sql.SQL("GRANT {o} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE").format(**names))
+            step = "creating the database"
             admin.execute(sql.SQL(
                 "CREATE DATABASE {d} OWNER {o} ENCODING 'UTF8' TEMPLATE template0").format(**names))
         report("roles and database created")
+        step = "signing in as the new owner role"
         with psycopg.connect(
             host=target.host, port=target.port, dbname=DATABASE, user=OWNER,
             password=owner_password, autocommit=True, connect_timeout=15, **tls,
         ) as owner:
+            step = "restricting access"
             for statement in (
                 "REVOKE CONNECT, TEMPORARY ON DATABASE {d} FROM PUBLIC",
                 "GRANT CONNECT ON DATABASE {d} TO {o}, {a}",
@@ -230,9 +328,14 @@ def provision(
                 names["d"], sql.Literal(target.label)))
         report("access restricted and database labelled")
     except psycopg.Error as error:  # the message could repeat a statement with a password
+        reason = safe_reason(error, admin_password, owner_password, app_password)
+        advice = (
+            "Nothing was changed." if step in ("signing in as the admin role", "checking what exists")
+            else "Do not delete anything: run the diagnose command to see what exists."
+        )
         raise DemoRefused(
-            f"Provisioning failed ({type(error).__name__}, code {error.sqlstate}). Remove anything "
-            f"half made ({DATABASE}, {OWNER}, {APP}) before running it again."
+            f"Provisioning failed while {step} ({type(error).__name__}, code {error.sqlstate}): "
+            f"{reason}\n{advice}"
         ) from None
     migrate(target, owner_password)
     report(f"schema at revision {preparation.HEAD_REVISION}")
