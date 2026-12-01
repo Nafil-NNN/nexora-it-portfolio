@@ -24,5 +24,8 @@ services:
         sync: false
       # On only until the proxy has been measured; then "false", with TRUSTED_PROXIES and
       # CLIENT_IP_HEADER added here.
+      # Changing this makes Render deploy the latest commit. The application ignores it.
+      - key: CONFIG_REVISION
+        value: "2"
       - key: CLIENT_IP_DIAGNOSTICS
         value: "true"
