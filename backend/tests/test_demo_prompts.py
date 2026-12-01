@@ -100,3 +100,52 @@ def test_saved_passwords_never_replace_a_file_or_enter_a_repository(tmp_path):
     with pytest.raises(demo.DemoRefused, match="Git repository"):
         demo_database.save_secrets(tmp_path / "repository" / "secrets", "three")
     assert not (tmp_path / "repository" / "secrets").exists()
+
+
+def saved_file(folder, owner="own-1"):
+    folder.mkdir(exist_ok=True)
+    (folder / "nexora-demo-20260101-000000-000000.txt").write_text(
+        f"Database role {demo.OWNER} (never give this to Render): {owner}\n"
+        f"Database role {demo.APP}: app-2\n\n"
+        "Administrator: adm-3\nEvery other demo account: dem-4\n", encoding="utf-8")
+    return folder
+
+
+def test_the_daily_reset_secrets_come_from_a_checked_database(monkeypatch, capsys, tmp_path):
+    folder, stored = saved_file(tmp_path / "secrets"), {}
+    monkeypatch.setattr(demo, "check", lambda target, owner, app: ({"users": 7}, True))
+    monkeypatch.setattr("builtins.input", lambda question: demo.DATABASE)
+    monkeypatch.setattr(demo_database, "set_github_secret", stored.__setitem__)
+
+    assert demo_database.github_secrets(TARGET, folder=folder) == 0
+
+    assert stored == {
+        "NEXORA_DEMO_DB_HOST": TARGET.host, "NEXORA_DEMO_PROJECT_ID": TARGET.project_id,
+        "NEXORA_DEMO_OWNER_PASSWORD": "own-1", "NEXORA_DEMO_ADMIN_PASSWORD": "adm-3",
+        "NEXORA_DEMO_PASSWORD": "dem-4",
+    }
+    output = capsys.readouterr().out
+    assert not any(secret in output for secret in ("own-1", "app-2", "adm-3", "dem-4"))
+
+
+def test_nothing_is_stored_when_the_check_refuses(monkeypatch, tmp_path):
+    def refuse(*arguments):
+        raise demo.DemoRefused("not the demo database")
+
+    monkeypatch.setattr(demo, "check", refuse)
+    monkeypatch.setattr(demo_database, "set_github_secret",
+                        lambda *a: pytest.fail("stored a secret"))
+    with pytest.raises(demo.DemoRefused):
+        demo_database.github_secrets(TARGET, folder=saved_file(tmp_path / "secrets"))
+
+
+def test_a_secret_is_passed_on_standard_input_only(monkeypatch):
+    calls = []
+
+    def run(command, **options):
+        calls.append((command, options["input"]))
+        return type("Done", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(demo_database.subprocess, "run", run)
+    demo_database.set_github_secret("NAME", "value-that-is-secret")
+    assert calls == [(["gh", "secret", "set", "NAME"], "value-that-is-secret")]

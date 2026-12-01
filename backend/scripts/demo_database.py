@@ -9,6 +9,9 @@ every other password and saves them to a new file in NEXORA-demo-secrets in your
 rotate-app replaces the application role's password: it reads the current one from the newest
 saved file, writes a new file and puts the new DATABASE_URL on the clipboard. No data changes.
 
+github-secrets checks the database read-only and then stores what the daily reset needs as
+GitHub Actions secrets of this repository, from the newest saved file. It needs `gh` signed in.
+
 The other commands:
 
     .venv\\Scripts\\python scripts\\demo_database.py provision    # once, on a new Neon project
@@ -150,6 +153,8 @@ def run(options: argparse.Namespace) -> int:
         return setup(target, options.admin_role, options.admin_database)
     if command == "rotate-app":
         return rotate_app(target)
+    if command == "github-secrets":
+        return github_secrets(target)
     if command == "diagnose":
         return diagnose(target)
     if command != "check" and not confirm(command.capitalize(), target, unattended=unattended):
@@ -364,6 +369,57 @@ def rotate_app(target: demo.Target, folder: Path = SECRETS_FOLDER) -> int:
     return 0
 
 
+_SAVED = {
+    "owner": re.compile(rf"^Database role {demo.OWNER}\b.*: (\S+)$", re.MULTILINE),
+    "application": re.compile(rf"^Database role {demo.APP}: (\S+)$", re.MULTILINE),
+    "admin": re.compile(r"^Administrator: (\S+)$", re.MULTILINE),
+    "demo": re.compile(r"^Every other demo account: (\S+)$", re.MULTILINE),
+}
+
+
+def saved_passwords(folder: Path = SECRETS_FOLDER) -> dict[str, str]:
+    """The passwords in the newest saved file."""
+    files = sorted(folder.glob("nexora-demo-*.txt"))
+    if not files:
+        raise demo.DemoRefused(f"No saved file in {folder}")
+    content = files[-1].read_text(encoding="utf-8")
+    found = {name: pattern.search(content) for name, pattern in _SAVED.items()}
+    missing = [name for name, match in found.items() if not match]
+    if missing:
+        raise demo.DemoRefused(f"{files[-1].name} lacks the {', '.join(missing)} password")
+    print(f"Passwords read from {files[-1].name}")
+    return {name: match.group(1) for name, match in found.items()}
+
+
+def set_github_secret(name: str, value: str) -> None:
+    """Sent on standard input, so it is never an argument or a line of output."""
+    done = subprocess.run(["gh", "secret", "set", name], input=value, text=True, cwd=BACKEND,
+                          capture_output=True, check=False)
+    if done.returncode:
+        raise demo.DemoRefused(f"GitHub did not accept {name}: {done.stderr.strip()[:200]}")
+
+
+def github_secrets(target: demo.Target, folder: Path = SECRETS_FOLDER) -> int:
+    passwords = saved_passwords(folder)
+    # Verified before anything is scheduled: the right database, its owner, synthetic data only.
+    counts, confirmed = demo.check(target, passwords["owner"], passwords["application"])
+    print("Checked read-only: " + ", ".join(f"{table} {count}" for table, count in counts.items()))
+    report_project(confirmed)
+    if not confirm("Store the daily reset's secrets in GitHub for", target, unattended=False):
+        print("Stopped. Nothing was stored.")
+        return 2
+    for name, value in (
+        ("NEXORA_DEMO_DB_HOST", target.host),
+        ("NEXORA_DEMO_PROJECT_ID", target.project_id),
+        ("NEXORA_DEMO_OWNER_PASSWORD", passwords["owner"]),
+        ("NEXORA_DEMO_ADMIN_PASSWORD", passwords["admin"]),
+        ("NEXORA_DEMO_PASSWORD", passwords["demo"]),
+    ):
+        set_github_secret(name, value)
+        print(f"stored {name}")
+    return 0
+
+
 def password_test() -> int:
     """Say what the terminal delivers, without showing, keeping or sending it."""
     print("Nothing is stored or sent. Enter a password the way you would when provisioning.")
@@ -383,7 +439,7 @@ def report_project(confirmed: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_database.py")
-    parser.add_argument("command", choices=["setup", "rotate-app", "provision", "check", "reset", "password-test", "diagnose"])
+    parser.add_argument("command", choices=["setup", "rotate-app", "github-secrets", "provision", "check", "reset", "password-test", "diagnose"])
     parser.add_argument("--host", help="Neon direct endpoint host (otherwise asked)")
     parser.add_argument("--project", help="Neon project id (otherwise asked)")
     parser.add_argument("--admin-role", default="neondb_owner", help="setup only")

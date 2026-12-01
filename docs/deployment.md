@@ -94,7 +94,9 @@ $env:APP_ENV = 'production'
 .venv\Scripts\python scripts\demo_database.py reset
 ```
 
-This **deletes every ticket and session** and adds the demo data again, in one transaction: if anything fails, nothing changes. It refuses unless the database is `nexora_demo`, reached as its owner on the Neon endpoint and project it was created for, and holds exactly the synthetic demo accounts. `reset --unattended` reads the values from environment variables, for a scheduled job that keeps them as secrets. No schedule is set up.
+This **deletes every ticket and session** and adds the demo data again, in one transaction: if anything fails, nothing changes. It refuses unless the database is `nexora_demo`, reached as its owner on the Neon endpoint and project it was created for, and holds exactly the synthetic demo accounts. `reset --unattended` reads the values from environment variables.
+
+A [scheduled workflow](../.github/workflows/demo-reset.yml) does that daily at 19:17 UTC, and can be started by hand. Its secrets are stored once with `demo_database.py github-secrets --host <endpoint host> --project <project id>`, which first checks the database read-only. This puts the database owner's password in GitHub's encrypted secrets: keep the repository private while it is there, or move the schedule before publishing. After changing demo passwords, run the command again.
 
 ## Not a production system
 

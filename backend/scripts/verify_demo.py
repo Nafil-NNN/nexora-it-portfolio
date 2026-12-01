@@ -5,7 +5,8 @@
 It signs in with demo accounts, raises one ticket, and ends by using up the sign-in allowance of
 your address (wait five minutes before signing in again, or before running it again). The demo
 passwords are asked for at hidden prompts, or read from NEXORA_VERIFY_ADMIN_PASSWORD and
-NEXORA_VERIFY_DEMO_PASSWORD. Cookies, tokens and passwords are never printed.
+NEXORA_VERIFY_DEMO_PASSWORD, or with --saved from the newest file in NEXORA-demo-secrets.
+Cookies, tokens and passwords are never printed.
 
 With --anonymous no password is used: only the pages, headers, Origin check and sign-in limit
 are checked.
@@ -19,6 +20,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from getpass import getpass
+from pathlib import Path
 
 import httpx
 
@@ -244,7 +246,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--url", required=True)
     parser.add_argument("--origin", help="the configured ALLOWED_ORIGIN, if it differs from --url")
     parser.add_argument("--anonymous", action="store_true", help="only the checks that need no account")
+    parser.add_argument("--saved", action="store_true",
+                        help="read the demo passwords from the saved file instead of asking")
     options = parser.parse_args(argv)
+    if options.saved and not options.anonymous:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from scripts.demo_database import saved_passwords
+
+        saved = saved_passwords()
+        os.environ["NEXORA_VERIFY_ADMIN_PASSWORD"] = saved["admin"]
+        os.environ["NEXORA_VERIFY_DEMO_PASSWORD"] = saved["demo"]
     if not options.anonymous:
         admin_password = os.environ.get("NEXORA_VERIFY_ADMIN_PASSWORD") or getpass("Demo administrator password: ")
         demo_password = os.environ.get("NEXORA_VERIFY_DEMO_PASSWORD") or getpass("Demo accounts password: ")
