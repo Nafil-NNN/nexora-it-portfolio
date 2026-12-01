@@ -32,4 +32,4 @@ services:
         value: "false"
       # Changing this makes Render deploy the latest commit. The application ignores it.
       - key: CONFIG_REVISION
-        value: "4"
+        value: "5"

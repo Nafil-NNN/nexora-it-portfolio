@@ -152,6 +152,7 @@ frontend/   Web client and its unit tests
 tests/      Browser tests
 docs/       Architecture, security, deployment, development and media
 .github/    Continuous integration
+LICENSE     MIT
 Dockerfile  The demo image; render.yaml describes its hosting
 ```
 
@@ -161,4 +162,4 @@ NEXORA IT was developed using an AI-assisted software engineering workflow, comb
 
 ## Licence
 
-No licence has been chosen yet. All rights are reserved.
+[MIT](LICENSE). Dependencies keep their own licences.
