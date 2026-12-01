@@ -16,10 +16,9 @@ services:
         value: production
       - key: DEMO_MODE
         value: "true"
-      # Password-free entry to three demo accounts, for anyone who has the address. Turn on
-      # only when the demonstration is approved to be public.
+      # Password-free entry to three demo accounts, for anyone who has the address.
       - key: DEMO_QUICK_LOGIN
-        value: "false"
+        value: "true"
       - key: DATABASE_URL # the application role only, never the owner
         sync: false
       # Measured on the running service: connections arrive from its own host, and the visitor's
@@ -33,4 +32,4 @@ services:
         value: "false"
       # Changing this makes Render deploy the latest commit. The application ignores it.
       - key: CONFIG_REVISION
-        value: "3"
+        value: "4"

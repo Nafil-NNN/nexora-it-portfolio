@@ -26,7 +26,7 @@ Every page says that this is a public demonstration and that personal or confide
 
 ## Quick sign-in
 
-With `DEMO_QUICK_LOGIN` = `true`, the sign-in page offers **Administrator**, **IT Support** and **Employee** cards that need no password. Email and password sign-in stays. The setting is `false` in `render.yaml` until the demonstration is approved to be public; no password or account address is in the web client.
+With `DEMO_QUICK_LOGIN` = `true`, the sign-in page offers **Administrator**, **IT Support** and **Employee** cards that need no password. Email and password sign-in stays. `render.yaml` turns it on for the hosted demonstration, so anyone who has the address can enter; no password or account address is in the web client.
 
 The accounts are shared: visitors see each other's tickets, and the employee account's ticket limits apply to all of them together. Sessions are separate, so signing out ends only your own.
 
@@ -107,7 +107,7 @@ $env:APP_ENV = 'production'
 
 This **deletes every ticket and session** and adds the demo data again, in one transaction: if anything fails, nothing changes. It refuses unless the database is `nexora_demo`, reached as its owner on the Neon endpoint and project it was created for, and holds exactly the synthetic demo accounts. `reset --unattended` reads the values from environment variables.
 
-A [scheduled workflow](../.github/workflows/demo-reset.yml) does that daily at 19:17 UTC, and can be started by hand. Its secrets are stored once with `demo_database.py github-secrets --host <endpoint host> --project <project id>`, which first checks the database read-only. This puts the database owner's password in GitHub's encrypted secrets: keep the repository private while it is there, or move the schedule before publishing. After changing demo passwords, run the command again.
+The daily schedule belongs in a **separate private repository** holding a copy of the reset code, so that the database owner's password is never stored beside public code. Its five secrets are stored once with `demo_database.py github-secrets --repo <owner/name> --host <endpoint host> --project <project id>`, which refuses a repository that is not private and first checks the database read-only. Copy the code there again after a schema or demo data change, and run the command again after changing demo passwords.
 
 ## Not a production system
 
