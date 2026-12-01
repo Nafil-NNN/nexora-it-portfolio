@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Annotated, Literal, Self, TypeVar
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, ValidationError, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -73,7 +73,9 @@ class Settings(BaseSettings):
 
     app_env: AppEnv  # required, no default
     database_url: SecretStr
-    allowed_origin: str
+    # On Render the service's own address is the default, in RENDER_EXTERNAL_URL.
+    allowed_origin: str = Field(
+        validation_alias=AliasChoices("allowed_origin", "render_external_url"))
     trusted_proxies: Annotated[tuple[str, ...], NoDecode] = ()
     audit_log_dir: Path = AUDIT_LOG_DIR
     # The public demonstration: shared accounts cannot be changed. Required in production.

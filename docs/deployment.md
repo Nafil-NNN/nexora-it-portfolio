@@ -39,7 +39,7 @@ Every page says that this is a public demonstration and that personal or confide
 | `APP_ENV` | `production` |
 | `DEMO_MODE` | `true`; the application refuses to start in production without it |
 | `DATABASE_URL` | The `nexora_demo_app` role on the **direct** (not pooled) endpoint, with `sslmode=verify-full` |
-| `ALLOWED_ORIGIN` | The service's exact `https` address |
+| `ALLOWED_ORIGIN` | The service's exact `https` address; on Render it defaults to the service's own address |
 | `TRUSTED_PROXIES`, `CLIENT_IP_HEADER` | Set after measuring the proxy, below |
 
 ## Setting up a copy
@@ -55,16 +55,16 @@ Use free plans only. If either service asks for payment, stop.
    ```
 
    Type the database name to confirm, then paste the `neondb_owner` password or Neon's connection string. It is checked at once and asked again if refused. Everything else is automatic: it generates the role and demo passwords, saves them with the `DATABASE_URL` to a new file in `NEXORA-demo-secrets` in your home folder, creates the two roles and the database, runs the migrations, adds the demo data and checks the result. The file is readable only by your account but is not encrypted: move its contents to a password manager, then delete it. Setup refuses if the roles or database already exist; `diagnose` shows, without changing anything, what exists. `provision` does the same with passwords you choose.
-3. **Render.** Create a free account, give it access to this repository only, and choose **New → Blueprint**. Check that the plan shown is **Free**. Enter `DATABASE_URL` (from the saved file) and `ALLOWED_ORIGIN`.
+3. **Render.** Create a free account, give it access to this repository only, and choose **New → Blueprint**. Check that the plan shown is **Free**. Enter `DATABASE_URL` from the saved file; it is the only value asked for. Do not add a payment method. Render applies later changes to `render.yaml` by itself.
 
 ## Measuring the proxy
 
 Sign-in limits are per visitor address, and the host's proxy decides what the application sees. Do not share the demonstration until this is done.
 
-1. Add `CLIENT_IP_DIAGNOSTICS` = `true`, redeploy and try one sign-in.
+1. The blueprint starts with `CLIENT_IP_DIAGNOSTICS` = `true`. Try one sign-in.
 2. In the service log, read the `client address check` line: the peer address, `x-forwarded-for` and `cf-connecting-ip`.
-3. Set `TRUSTED_PROXIES` to the peer's network and `CLIENT_IP_HEADER` to `cf-connecting-ip` if that header holds your own public address.
-4. Confirm that the line's `used=` value is your address, then remove `CLIENT_IP_DIAGNOSTICS`. The log holds addresses while it is on.
+3. In `render.yaml`, set `TRUSTED_PROXIES` to the peer's network and `CLIENT_IP_HEADER` to `cf-connecting-ip` if that header holds your own public address.
+4. After the redeploy, confirm that the line's `used=` value is your address, then set `CLIENT_IP_DIAGNOSTICS` to `"false"` there. The log holds addresses while it is on.
 5. Run the verification below, then try signing in from a second network (a phone on mobile data): it must not be limited by what your first network did.
 
 ## Verification

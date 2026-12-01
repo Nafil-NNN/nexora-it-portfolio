@@ -255,3 +255,19 @@ def test_default_audit_log_directory_is_inside_the_ignored_logs_folder(monkeypat
     directory = load_settings(no_file).audit_log_dir
 
     assert directory.is_absolute() and directory.parts[-3:] == ("backend", "logs", "audit")
+
+
+def test_the_hosting_service_address_is_the_default_origin(monkeypatch, no_file):
+    without = {k: v for k, v in PRODUCTION.items() if k != "ALLOWED_ORIGIN"}
+    set_env(monkeypatch, {**without, "RENDER_EXTERNAL_URL": "https://nexora-it-demo.onrender.com"})
+    assert load_settings(no_file).allowed_origin == "https://nexora-it-demo.onrender.com"
+
+    monkeypatch.setenv("ALLOWED_ORIGIN", "https://tickets.example.com")
+    assert load_settings(no_file).allowed_origin == "https://tickets.example.com"
+
+
+def test_the_hosting_service_address_is_checked_like_any_origin(monkeypatch, no_file):
+    without = {k: v for k, v in PRODUCTION.items() if k != "ALLOWED_ORIGIN"}
+    set_env(monkeypatch, {**without, "RENDER_EXTERNAL_URL": "http://nexora-it-demo.onrender.com"})
+    with pytest.raises(SettingsError, match="https in production"):
+        load_settings(no_file)

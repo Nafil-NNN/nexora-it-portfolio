@@ -1,5 +1,7 @@
-# The public demonstration on Render's free plan. Values marked sync: false are typed into the
-# Render dashboard and never stored in this repository.
+# The public demonstration on Render's free plan. The value marked sync: false is typed into the
+# Render dashboard once, when the Blueprint is created, and never stored in this repository.
+# Render applies later changes to this file by itself.
+# The allowed origin is the service's own address, which Render provides as RENDER_EXTERNAL_URL.
 services:
   - type: web
     name: nexora-it-demo
@@ -16,6 +18,7 @@ services:
         value: "true"
       - key: DATABASE_URL # the application role only, never the owner
         sync: false
-      - key: ALLOWED_ORIGIN # the exact https address of this service
-        sync: false
-      # TRUSTED_PROXIES and CLIENT_IP_HEADER are added in the dashboard after the address check.
+      # On only until the proxy has been measured; then "false", with TRUSTED_PROXIES and
+      # CLIENT_IP_HEADER added here.
+      - key: CLIENT_IP_DIAGNOSTICS
+        value: "true"
