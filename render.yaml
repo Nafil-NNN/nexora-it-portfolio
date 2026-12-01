@@ -22,10 +22,15 @@ services:
         value: "false"
       - key: DATABASE_URL # the application role only, never the owner
         sync: false
-      # On only until the proxy has been measured; then "false", with TRUSTED_PROXIES and
-      # CLIENT_IP_HEADER added here.
+      # Measured on the running service: connections arrive from its own host, and the visitor's
+      # address is in CF-Connecting-IP, which the edge overwrites or refuses if a visitor sends
+      # it. X-Forwarded-For keeps what a visitor adds, so it is not used.
+      - key: TRUSTED_PROXIES
+        value: 127.0.0.1/32
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: CLIENT_IP_DIAGNOSTICS
+        value: "false"
       # Changing this makes Render deploy the latest commit. The application ignores it.
       - key: CONFIG_REVISION
-        value: "2"
-      - key: CLIENT_IP_DIAGNOSTICS
-        value: "true"
+        value: "3"
