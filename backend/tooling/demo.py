@@ -194,6 +194,33 @@ def diagnose(
     return False
 
 
+def signs_in(target: Target, role: str, password: str) -> bool:
+    """False only if the password is refused. Any other failure is raised."""
+    try:
+        _read_only(target, DATABASE, role, password).close()
+    except psycopg.OperationalError as error:
+        if "password authentication failed" not in str(error):
+            raise
+        return False
+    return True
+
+
+def change_app_password(target: Target, current: str, new: str) -> int:
+    """The application role changes its own password, so no stronger credential is needed.
+
+    Its other connections are then ended. Returns how many. No data is touched.
+    """
+    with psycopg.connect(
+        host=target.host, port=target.port, dbname=DATABASE, user=APP, password=current,
+        autocommit=True, connect_timeout=15, **dict(target.tls),
+    ) as connection:
+        connection.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(
+            sql.Identifier(APP), sql.Literal(new)))
+        return len(connection.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE usename = current_user AND pid <> pg_backend_pid()").fetchall())
+
+
 def engine_for(target: Target, role: str, password: str) -> Engine:
     url = URL.create(
         "postgresql+psycopg", username=role, password=password, host=target.host,

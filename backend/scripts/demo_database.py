@@ -6,6 +6,9 @@
 setup asks for the database name and the Neon admin password (or connection string), generates
 every other password and saves them to a new file in NEXORA-demo-secrets in your home folder.
 
+rotate-app replaces the application role's password: it reads the current one from the newest
+saved file, writes a new file and puts the new DATABASE_URL on the clipboard. No data changes.
+
 The other commands:
 
     .venv\\Scripts\\python scripts\\demo_database.py provision    # once, on a new Neon project
@@ -145,6 +148,8 @@ def run(options: argparse.Namespace) -> int:
     )
     if command == "setup":
         return setup(target, options.admin_role, options.admin_database)
+    if command == "rotate-app":
+        return rotate_app(target)
     if command == "diagnose":
         return diagnose(target)
     if command != "check" and not confirm(command.capitalize(), target, unattended=unattended):
@@ -269,8 +274,7 @@ def setup(target: demo.Target, admin_user: str, admin_database: str,
             f"NEXORA IT demonstration - {target.host} (project {target.project_id})\n"
             "Copy these into your password manager, then delete this file.\n\n"
             "Render: DATABASE_URL\n"
-            f"postgresql+psycopg://{demo.APP}:{app_password}@{target.host}/{demo.DATABASE}"
-            "?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt\n\n"
+            f"{database_url(target, app_password)}\n\n"
             f"Database role {demo.OWNER} (never give this to Render): {owner_password}\n"
             f"Database role {demo.APP}: {app_password}\n\n"
             "Temporary demo sign-in passwords (replace before the demo is public)\n"
@@ -288,6 +292,75 @@ def setup(target: demo.Target, admin_user: str, admin_database: str,
     print(f"Seeded and checked: {counts['users']} accounts, {counts['tickets']} tickets.")
     report_project(confirmed)
     print(f"\nDone. Your passwords and the DATABASE_URL for Render are in:\n  {path}")
+    return 0
+
+
+def database_url(target: demo.Target, app_password: str) -> str:
+    return (f"postgresql+psycopg://{demo.APP}:{app_password}@{target.host}/{demo.DATABASE}"
+            "?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt")
+
+
+def app_password_in(text: str, target: demo.Target) -> str | None:
+    """The application password in a DATABASE_URL for this endpoint, if the text holds one."""
+    for found in re.findall(r"postgresql\+psycopg://\S+", text):
+        url = urlsplit(found)
+        if url.username == demo.APP and url.hostname == target.host and url.password:
+            return unquote(url.password)
+    return None
+
+
+def current_secrets(target: demo.Target, folder: Path) -> tuple[str, str]:
+    """The newest saved file for this endpoint and its application password; else ask."""
+    for path in sorted(folder.glob("nexora-demo-*.txt"), reverse=True):
+        content = path.read_text(encoding="utf-8")
+        password = app_password_in(content, target)
+        if password:
+            print(f"Current password read from {path.name}")
+            return content, password
+    entry = hidden("Paste the current DATABASE_URL: ").strip()
+    password = app_password_in(entry, target)
+    if not password:
+        raise demo.DemoRefused("That is not this demonstration's DATABASE_URL. Nothing was changed.")
+    return f"Render: DATABASE_URL\n{entry}\n", password
+
+
+def copy_to_clipboard(value: str) -> bool:
+    if sys.platform != "win32":
+        return False
+    return subprocess.run(["clip"], input=value.encode("ascii"), check=False).returncode == 0
+
+
+def rotate_app(target: demo.Target, folder: Path = SECRETS_FOLDER) -> int:
+    check_folder(folder)
+    if not confirm("Change the application role's password", target, unattended=False):
+        print("Stopped. Nothing was changed.")
+        return 2
+    content, current = current_secrets(target, folder)
+    if not demo.signs_in(target, demo.APP, current):
+        raise demo.DemoRefused("The saved application password is not accepted. Nothing was changed.")
+    new = secrets.token_urlsafe(32)
+    demo.check_role_passwords("-" * 24, new)
+    # Saved first, so the new password can never be lost.
+    path = save_secrets(folder, content.replace(current, new))
+    ended = None
+    try:
+        ended = demo.change_app_password(target, current, new)
+    except psycopg.Error as error:
+        reason = demo.safe_reason(error, current, new)
+        if demo.signs_in(target, demo.APP, current):
+            path.unlink()  # the file made a moment ago, holding a password that was never set
+            raise demo.DemoRefused(f"The password was not changed: {reason}") from None
+        if not demo.signs_in(target, demo.APP, new):
+            raise demo.DemoUnconfirmed(
+                f"Neither password was accepted. Keep {path} and the older file.") from None
+    demo.verify_application(target, new)
+    print("The new password works and the application role passes the database guard.")
+    print("Connections ended: " + ("unknown" if ended is None else str(ended)))
+    print("The old password is " + ("STILL ACCEPTED: tell your maintainer."
+          if demo.signs_in(target, demo.APP, current) else "now refused."))
+    print(f"Saved to: {path}")
+    if copy_to_clipboard(database_url(target, new)):
+        print("The new DATABASE_URL is on your clipboard: paste it into Render's DATABASE_URL.")
     return 0
 
 
@@ -310,7 +383,7 @@ def report_project(confirmed: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_database.py")
-    parser.add_argument("command", choices=["setup", "provision", "check", "reset", "password-test", "diagnose"])
+    parser.add_argument("command", choices=["setup", "rotate-app", "provision", "check", "reset", "password-test", "diagnose"])
     parser.add_argument("--host", help="Neon direct endpoint host (otherwise asked)")
     parser.add_argument("--project", help="Neon project id (otherwise asked)")
     parser.add_argument("--admin-role", default="neondb_owner", help="setup only")

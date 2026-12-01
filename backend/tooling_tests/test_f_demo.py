@@ -220,6 +220,41 @@ def test_setup_leaves_an_existing_database_alone(ready, monkeypatch, tmp_path):
     assert ready.snapshot() == before and not (tmp_path / "secrets").exists()
 
 
+def rotate(hosted, monkeypatch, folder, saved_password):
+    folder.mkdir()
+    url = demo_database.database_url(hosted.target, saved_password)
+    (folder / "nexora-demo-20260101-000000-000000.txt").write_text(
+        f"{url}\nDatabase role {demo.APP}: {saved_password}\n", encoding="utf-8")
+    copied: list[str] = []
+    monkeypatch.setattr(demo_database, "copy_to_clipboard", lambda value: copied.append(value) or True)
+    monkeypatch.setattr("builtins.input", lambda question: demo.DATABASE)
+    return demo_database.rotate_app(hosted.target, folder=folder), copied
+
+
+def test_rotating_the_application_password_changes_nothing_else(ready, monkeypatch, capsys, tmp_path):
+    before, old = ready.snapshot(), ready.app_password
+
+    code, [url] = rotate(ready, monkeypatch, tmp_path / "secrets", old)
+
+    new = demo_database.app_password_in(url, ready.target)
+    assert code == 0 and new != old
+    assert demo.signs_in(ready.target, demo.APP, new)
+    assert not demo.signs_in(ready.target, demo.APP, old)
+    assert ready.snapshot() == before
+    newest = sorted((tmp_path / "secrets").iterdir())[-1].read_text(encoding="utf-8")
+    assert newest.count(new) == 2 and old not in newest
+    output = capsys.readouterr().out
+    assert "now refused" in output and old not in output and new not in output
+
+
+def test_rotation_with_a_stale_password_changes_nothing(ready, monkeypatch, tmp_path):
+    with pytest.raises(demo.DemoRefused, match="not accepted"):
+        rotate(ready, monkeypatch, tmp_path / "secrets", secrets.token_urlsafe(32))
+
+    assert demo.signs_in(ready.target, demo.APP, ready.app_password)
+    assert len(list((tmp_path / "secrets").iterdir())) == 1
+
+
 def test_reset_restores_the_demo_and_signs_everyone_out(ready, audit_dir):
     client = ready.app(audit_dir)
     with client:
