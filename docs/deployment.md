@@ -57,6 +57,17 @@ Use free plans only. If either service asks for payment, stop.
    Type the database name to confirm, then paste the `neondb_owner` password or Neon's connection string. It is checked at once and asked again if refused. Everything else is automatic: it generates the role and demo passwords, saves them with the `DATABASE_URL` to a new file in `NEXORA-demo-secrets` in your home folder, creates the two roles and the database, runs the migrations, adds the demo data and checks the result. The file is readable only by your account but is not encrypted: move its contents to a password manager, then delete it. Setup refuses if the roles or database already exist; `diagnose` shows, without changing anything, what exists. `provision` does the same with passwords you choose.
 3. **Render.** Create a free account, give it access to this repository only, and choose **New → Blueprint**. Check that the plan shown is **Free**. Enter `DATABASE_URL` from the saved file; it is the only value asked for. Do not add a payment method. Render applies later changes to `render.yaml` by itself.
 
+## Replacing the application password
+
+If the `DATABASE_URL` may have been seen:
+
+```powershell
+$env:APP_ENV = 'production'
+.venv\Scripts\python scripts\demo_database.py rotate-app --host <endpoint host> --project <project id>
+```
+
+The application role changes its own password; no data changes. The current one is read from the newest saved file (or pasted), a new file is saved, and the new `DATABASE_URL` is put on the clipboard. Paste it into the service's `DATABASE_URL` in Render's Environment page and choose **Save and deploy**. The service cannot reach the database until then.
+
 ## Measuring the proxy
 
 Sign-in limits are per visitor address, and the host's proxy decides what the application sees. Do not share the demonstration until this is done.
