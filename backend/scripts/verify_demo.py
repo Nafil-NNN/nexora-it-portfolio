@@ -227,6 +227,7 @@ def quick_login(site: Site, check: Checks) -> None:
 
     if not offered:
         response = enter("admin")
+        site.sign_ins -= 1  # refused as not there, before the attempt is counted
         check("quick sign-in is off", response.status_code == 404, str(response.status_code))
         return
     check("quick sign-in offers exactly the three roles", offered == ["admin", "it_support", "employee"])

@@ -9,8 +9,9 @@ every other password and saves them to a new file in NEXORA-demo-secrets in your
 rotate-app replaces the application role's password: it reads the current one from the newest
 saved file, writes a new file and puts the new DATABASE_URL on the clipboard. No data changes.
 
-github-secrets checks the database read-only and then stores what the daily reset needs as
-GitHub Actions secrets of this repository, from the newest saved file. It needs `gh` signed in.
+github-secrets --repo <owner/name> checks the database read-only and then stores what the daily
+reset needs as GitHub Actions secrets of that repository, which must be private, from the newest
+saved file. It needs `gh` signed in.
 
 logins checks the demo accounts read-only against the newest saved file and copies the
 administrator's password (or with --copy others, the other accounts') to the clipboard.
@@ -159,7 +160,9 @@ def run(options: argparse.Namespace) -> int:
     if command == "logins":
         return logins(target, options.copy)
     if command == "github-secrets":
-        return github_secrets(target)
+        if not options.repo:
+            raise demo.DemoRefused("Name the private repository with --repo <owner/name>")
+        return github_secrets(target, options.repo)
     if command == "diagnose":
         return diagnose(target)
     if command != "check" and not confirm(command.capitalize(), target, unattended=unattended):
@@ -396,20 +399,30 @@ def saved_passwords(folder: Path = SECRETS_FOLDER) -> dict[str, str]:
     return {name: match.group(1) for name, match in found.items()}
 
 
-def set_github_secret(name: str, value: str) -> None:
+def require_private(repository: str) -> None:
+    """The database owner's password is stored only where the code around it is not public."""
+    done = subprocess.run(["gh", "repo", "view", repository, "--json", "visibility", "--jq",
+                           ".visibility"], text=True, capture_output=True, check=False)
+    if done.returncode or done.stdout.strip() != "PRIVATE":
+        raise demo.DemoRefused(f"{repository} is not a private repository you can see. Nothing was stored.")
+
+
+def set_github_secret(name: str, value: str, repository: str) -> None:
     """Sent on standard input, so it is never an argument or a line of output."""
-    done = subprocess.run(["gh", "secret", "set", name], input=value, text=True, cwd=BACKEND,
-                          capture_output=True, check=False)
+    done = subprocess.run(["gh", "secret", "set", name, "--repo", repository], input=value,
+                          text=True, capture_output=True, check=False)
     if done.returncode:
         raise demo.DemoRefused(f"GitHub did not accept {name}: {done.stderr.strip()[:200]}")
 
 
-def github_secrets(target: demo.Target, folder: Path = SECRETS_FOLDER) -> int:
+def github_secrets(target: demo.Target, repository: str, folder: Path = SECRETS_FOLDER) -> int:
+    require_private(repository)
     passwords = saved_passwords(folder)
     # Verified before anything is scheduled: the right database, its owner, synthetic data only.
     counts, confirmed = demo.check(target, passwords["owner"], passwords["application"])
     print("Checked read-only: " + ", ".join(f"{table} {count}" for table, count in counts.items()))
     report_project(confirmed)
+    print(f"Secrets will be stored in the private repository {repository}.")
     if not confirm("Store the daily reset's secrets in GitHub for", target, unattended=False):
         print("Stopped. Nothing was stored.")
         return 2
@@ -420,7 +433,7 @@ def github_secrets(target: demo.Target, folder: Path = SECRETS_FOLDER) -> int:
         ("NEXORA_DEMO_ADMIN_PASSWORD", passwords["admin"]),
         ("NEXORA_DEMO_PASSWORD", passwords["demo"]),
     ):
-        set_github_secret(name, value)
+        set_github_secret(name, value, repository)
         print(f"stored {name}")
     return 0
 
@@ -459,6 +472,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", help="Neon direct endpoint host (otherwise asked)")
     parser.add_argument("--project", help="Neon project id (otherwise asked)")
     parser.add_argument("--copy", choices=["admin", "others"], default="admin", help="logins only")
+    parser.add_argument("--repo", help="github-secrets only: a private owner/name")
     parser.add_argument("--admin-role", default="neondb_owner", help="setup only")
     parser.add_argument("--admin-database", default="neondb", help="setup only")
     parser.add_argument("--unattended", action="store_true", help="reset only: no prompts")

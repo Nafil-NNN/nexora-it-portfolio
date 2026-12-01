@@ -115,9 +115,11 @@ def test_the_daily_reset_secrets_come_from_a_checked_database(monkeypatch, capsy
     folder, stored = saved_file(tmp_path / "secrets"), {}
     monkeypatch.setattr(demo, "check", lambda target, owner, app: ({"users": 7}, True))
     monkeypatch.setattr("builtins.input", lambda question: demo.DATABASE)
-    monkeypatch.setattr(demo_database, "set_github_secret", stored.__setitem__)
+    monkeypatch.setattr(demo_database, "require_private", lambda repository: None)
+    monkeypatch.setattr(demo_database, "set_github_secret",
+                        lambda name, value, repository: stored.__setitem__(name, value))
 
-    assert demo_database.github_secrets(TARGET, folder=folder) == 0
+    assert demo_database.github_secrets(TARGET, "someone/ops", folder=folder) == 0
 
     assert stored == {
         "NEXORA_DEMO_DB_HOST": TARGET.host, "NEXORA_DEMO_PROJECT_ID": TARGET.project_id,
@@ -133,10 +135,11 @@ def test_nothing_is_stored_when_the_check_refuses(monkeypatch, tmp_path):
         raise demo.DemoRefused("not the demo database")
 
     monkeypatch.setattr(demo, "check", refuse)
+    monkeypatch.setattr(demo_database, "require_private", lambda repository: None)
     monkeypatch.setattr(demo_database, "set_github_secret",
                         lambda *a: pytest.fail("stored a secret"))
     with pytest.raises(demo.DemoRefused):
-        demo_database.github_secrets(TARGET, folder=saved_file(tmp_path / "secrets"))
+        demo_database.github_secrets(TARGET, "someone/ops", folder=saved_file(tmp_path / "secrets"))
 
 
 def test_a_secret_is_passed_on_standard_input_only(monkeypatch):
@@ -147,5 +150,14 @@ def test_a_secret_is_passed_on_standard_input_only(monkeypatch):
         return type("Done", (), {"returncode": 0, "stderr": ""})()
 
     monkeypatch.setattr(demo_database.subprocess, "run", run)
-    demo_database.set_github_secret("NAME", "value-that-is-secret")
-    assert calls == [(["gh", "secret", "set", "NAME"], "value-that-is-secret")]
+    demo_database.set_github_secret("NAME", "value-that-is-secret", "someone/ops")
+    assert calls == [(["gh", "secret", "set", "NAME", "--repo", "someone/ops"], "value-that-is-secret")]
+
+
+@pytest.mark.parametrize("code, visibility", [(0, "PUBLIC"), (0, "INTERNAL"), (1, "")])
+def test_secrets_are_never_stored_outside_a_private_repository(monkeypatch, tmp_path, code, visibility):
+    answer = type("Done", (), {"returncode": code, "stdout": visibility + "\n"})()
+    monkeypatch.setattr(demo_database.subprocess, "run", lambda *a, **k: answer)
+    monkeypatch.setattr(demo, "check", lambda *a: pytest.fail("went on"))
+    with pytest.raises(demo.DemoRefused, match="not a private repository"):
+        demo_database.github_secrets(TARGET, "someone/ops", folder=saved_file(tmp_path / "secrets"))
