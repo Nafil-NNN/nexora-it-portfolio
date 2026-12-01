@@ -49,7 +49,7 @@ The accounts are shared: visitors see each other's tickets, and the employee acc
 | `DEMO_QUICK_LOGIN` | `false` by default; see quick sign-in |
 | `DATABASE_URL` | The `nexora_demo_app` role on the **direct** (not pooled) endpoint, with `sslmode=verify-full` |
 | `ALLOWED_ORIGIN` | The service's exact `https` address; on Render it defaults to the service's own address |
-| `TRUSTED_PROXIES`, `CLIENT_IP_HEADER` | Set after measuring the proxy, below |
+| `TRUSTED_PROXIES`, `CLIENT_IP_HEADER` | `127.0.0.1/32` and `cf-connecting-ip` on Render, as measured below |
 
 ## Setting up a copy
 
@@ -77,15 +77,17 @@ $env:APP_ENV = 'production'
 
 The application role changes its own password; no data changes. The current one is read from the newest saved file (or pasted), a new file is saved, and the new `DATABASE_URL` is put on the clipboard. Paste it into the service's `DATABASE_URL` in Render's Environment page and choose **Save and deploy**. The service cannot reach the database until then.
 
-## Measuring the proxy
+## The proxy
 
-Sign-in limits are per visitor address, and the host's proxy decides what the application sees. Do not share the demonstration until this is done.
+Sign-in limits are per visitor address, and the host's proxy decides what the application sees. Measured on the running service (December 2026):
 
-1. The blueprint starts with `CLIENT_IP_DIAGNOSTICS` = `true`. Try one sign-in.
-2. In the service log, read the `client address check` line: the peer address, `x-forwarded-for` and `cf-connecting-ip`.
-3. In `render.yaml`, set `TRUSTED_PROXIES` to the peer's network and `CLIENT_IP_HEADER` to `cf-connecting-ip` if that header holds your own public address.
-4. After the redeploy, confirm that the line's `used=` value is your address, then set `CLIENT_IP_DIAGNOSTICS` to `"false"` there. The log holds addresses while it is on.
-5. Run the verification below, then try signing in from a second network (a phone on mobile data): it must not be limited by what your first network did.
+| Seen by the application | Result |
+|---|---|
+| Connecting address | `127.0.0.1` in all of 40 connections |
+| `CF-Connecting-IP` | The visitor's address, unaffected by other forged headers; a request that sends this header itself is refused at the edge |
+| `X-Forwarded-For` | Entries sent by the visitor are kept, so it is not used |
+
+Hence `TRUSTED_PROXIES` = `127.0.0.1/32` and `CLIENT_IP_HEADER` = `cf-connecting-ip` in `render.yaml`. This holds only while all traffic passes through the host's edge: measure again if the hosting changes. `CLIENT_IP_DIAGNOSTICS` = `true` logs what arrives with each sign-in; leave it off otherwise, as the log then holds addresses.
 
 ## Verification
 
