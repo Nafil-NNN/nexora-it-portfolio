@@ -1,6 +1,13 @@
 """Create, check or reset the public demonstration database. Run it from the backend folder:
 
     $env:APP_ENV = 'production'
+    .venv\\Scripts\\python scripts\\demo_database.py setup --host <host> --project <id>   # once
+
+setup asks for the database name and the Neon admin password (or connection string), generates
+every other password and saves them to a new file in NEXORA-demo-secrets in your home folder.
+
+The other commands:
+
     .venv\\Scripts\\python scripts\\demo_database.py provision    # once, on a new Neon project
     .venv\\Scripts\\python scripts\\demo_database.py check        # read-only
     .venv\\Scripts\\python scripts\\demo_database.py reset        # deletes and reseeds the demo data
@@ -18,15 +25,21 @@ Exit codes: 0 done; 1 refused or failed with nothing changed; 2 not started; 4 u
 
 import argparse
 import os
+import re
+import secrets
+import subprocess
 import sys
 from collections.abc import Callable
+from datetime import datetime
 from getpass import getpass
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
 import certifi  # noqa: E402
+import psycopg  # noqa: E402
 
 from app import seed, seed_data  # noqa: E402
 from app.auth.passwords import policy_problem  # noqa: E402
@@ -121,12 +134,17 @@ def diagnose(target: demo.Target) -> int:
     return 0
 
 
-def run(command: str, unattended: bool) -> int:
+def run(options: argparse.Namespace) -> int:
+    command, unattended = options.command, options.unattended
     target = demo.approved_target(
-        setting("NEXORA_DEMO_DB_HOST", "Neon direct endpoint host: ", unattended=unattended),
-        setting("NEXORA_DEMO_PROJECT_ID", "Neon project id: ", unattended=unattended),
+        options.host or setting("NEXORA_DEMO_DB_HOST", "Neon direct endpoint host: ",
+                                unattended=unattended),
+        options.project or setting("NEXORA_DEMO_PROJECT_ID", "Neon project id: ",
+                                   unattended=unattended),
         certifi.where(),
     )
+    if command == "setup":
+        return setup(target, options.admin_role, options.admin_database)
     if command == "diagnose":
         return diagnose(target)
     if command != "check" and not confirm(command.capitalize(), target, unattended=unattended):
@@ -175,6 +193,104 @@ def run(command: str, unattended: bool) -> int:
     return 0
 
 
+SECRETS_FOLDER = Path.home() / "NEXORA-demo-secrets"
+_URL = re.compile(r"""postgres(?:ql)?://[^\s'"]+""")
+
+
+def admin_password_from(entry: str, target: demo.Target) -> str:
+    """Accept the password alone, or Neon's connection string for the same endpoint."""
+    found = _URL.search(entry)
+    if not found:
+        return entry.strip()
+    url = urlsplit(found.group())
+    if (url.hostname or "").replace("-pooler.", ".") != target.host:
+        raise demo.DemoRefused("That connection string is for a different endpoint")
+    return unquote(url.password or "")
+
+
+def sign_in_admin(target: demo.Target, user: str, database: str) -> tuple[psycopg.Connection, str]:
+    """Ask until Neon accepts the password. Nothing else is asked before this succeeds."""
+    while True:
+        entry = hidden(f"Paste the {user} password, or the Neon connection string: ")
+        try:
+            password = admin_password_from(entry, target)
+            if not password:
+                raise demo.DemoRefused("Nothing that looks like a password was received")
+            return demo.open_admin(target, user, password, database), password
+        except demo.DemoRefused as error:
+            print(f"  {error}. Try again, or press Ctrl+C to stop.")
+        except psycopg.OperationalError as error:
+            reason = demo.safe_reason(error, entry, entry.strip())
+            if "password authentication failed" not in str(error):
+                raise demo.DemoRefused(f"Could not connect. Nothing was changed. {reason}") from None
+            print(f"  Neon did not accept it ({len(password)} characters received). Copy it again, "
+                  "or press Ctrl+C to stop.")
+
+
+def check_folder(folder: Path) -> None:
+    if any((parent / ".git").exists() for parent in (folder, *folder.parents)):
+        raise demo.DemoRefused(f"Refusing to keep passwords inside a Git repository: {folder}")
+
+
+def save_secrets(folder: Path, content: str) -> Path:
+    """A new file only the current user can open. Never replaces one."""
+    check_folder(folder)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    if sys.platform == "win32":
+        user = f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
+        subprocess.run(["icacls", str(folder), "/inheritance:r", "/grant:r", f"{user}:(OI)(CI)F"],
+                       check=True, capture_output=True)
+    path = folder / f"nexora-demo-{datetime.now():%Y%m%d-%H%M%S-%f}.txt"
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w",
+                   encoding="utf-8") as handle:
+        handle.write(content)
+    return path
+
+
+def setup(target: demo.Target, admin_user: str, admin_database: str,
+          folder: Path = SECRETS_FOLDER) -> int:
+    """Everything from one admin password: generate, save, create, migrate, seed and check."""
+    check_folder(folder)
+    if not confirm("Setup", target, unattended=False):
+        print("Stopped. Nothing was changed.")
+        return 2
+    connection, admin_password = sign_in_admin(target, admin_user, admin_database)
+    with connection:
+        print("Signed in over verified TLS.")
+        if demo.already_made(connection):
+            raise demo.DemoRefused("The demo database or one of its roles already exists. Nothing "
+                                   "was changed; run the diagnose command.")
+        owner_password, app_password = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        passwords = seed.SeedPasswords(secrets.token_urlsafe(12), secrets.token_urlsafe(12))
+        demo.check_role_passwords(owner_password, app_password)
+        passwords.check()
+        # Saved before anything is created, so a password can never be lost half way.
+        path = save_secrets(folder, (
+            f"NEXORA IT demonstration - {target.host} (project {target.project_id})\n"
+            "Copy these into your password manager, then delete this file.\n\n"
+            "Render: DATABASE_URL\n"
+            f"postgresql+psycopg://{demo.APP}:{app_password}@{target.host}/{demo.DATABASE}"
+            "?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt\n\n"
+            f"Database role {demo.OWNER} (never give this to Render): {owner_password}\n"
+            f"Database role {demo.APP}: {app_password}\n\n"
+            "Temporary demo sign-in passwords (replace before the demo is public)\n"
+            f"Administrator: {passwords.admin}\n"
+            f"Every other demo account: {passwords.demo}\n"
+        ))
+        print(f"Passwords generated and saved to: {path}")
+        demo.provision(
+            target, admin_user=admin_user, admin_password=admin_password,
+            admin_database=admin_database, owner_password=owner_password,
+            app_password=app_password, report=print, connection=connection,
+        )
+    confirmed = demo.reset(target, owner_password, passwords)
+    counts, _ = demo.check(target, owner_password, app_password)
+    print(f"Seeded and checked: {counts['users']} accounts, {counts['tickets']} tickets.")
+    report_project(confirmed)
+    print(f"\nDone. Your passwords and the DATABASE_URL for Render are in:\n  {path}")
+    return 0
+
+
 def password_test() -> int:
     """Say what the terminal delivers, without showing, keeping or sending it."""
     print("Nothing is stored or sent. Enter a password the way you would when provisioning.")
@@ -194,7 +310,11 @@ def report_project(confirmed: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_database.py")
-    parser.add_argument("command", choices=["provision", "check", "reset", "password-test", "diagnose"])
+    parser.add_argument("command", choices=["setup", "provision", "check", "reset", "password-test", "diagnose"])
+    parser.add_argument("--host", help="Neon direct endpoint host (otherwise asked)")
+    parser.add_argument("--project", help="Neon project id (otherwise asked)")
+    parser.add_argument("--admin-role", default="neondb_owner", help="setup only")
+    parser.add_argument("--admin-database", default="neondb", help="setup only")
     parser.add_argument("--unattended", action="store_true", help="reset only: no prompts")
     options = parser.parse_args(argv)
     if options.unattended and options.command != "reset":
@@ -209,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if is_test:
             return password_test()
-        return run(options.command, options.unattended)
+        return run(options)
     except demo.DemoUnconfirmed as error:
         print(error)
         return 4
