@@ -1,5 +1,7 @@
 # Public demonstration
 
+**Live demonstration:** <https://nexora-it-demo.onrender.com>
+
 NEXORA IT can run as a **restricted public demonstration** with synthetic data, on the free plans of [Render](https://render.com/docs/free) (web service) and [Neon](https://neon.com/docs/introduction/plans) (PostgreSQL). It is not a production system.
 
 ## Architecture

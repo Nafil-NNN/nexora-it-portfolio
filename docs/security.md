@@ -18,7 +18,7 @@ NEXORA IT is a portfolio simulation for use with **synthetic data**, locally or 
 | Audit | Administrator account changes recorded with ids and codes only |
 | Dependencies | Exact versions pinned. When last checked, `npm audit` (frontend and tests) and `pip-audit` (Python lock file) reported no known vulnerabilities |
 
-API responses carry `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a restrictive content security policy. `Strict-Transport-Security` is added when secure cookies are used.
+API responses carry `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a restrictive content security policy. Pages served by the API use `Referrer-Policy: same-origin`, so that every browser sends a real `Origin` with their requests. `Strict-Transport-Security` is added when secure cookies are used.
 
 ## The public demonstration
 
@@ -50,7 +50,7 @@ Known and accepted for a demonstration.
 
 **Operation:** one API process; rate limits reset on restart; the audit log is not atomic with the database and is not tamper-evident; no backups or monitoring; only the demonstration database has a reset tool.
 
-**Testing:** browser tests on Windows 11 with Chromium; unit tests and the demo container also on Linux. No load testing, no screen-reader check, no Firefox or Safari. Light theme only.
+**Testing:** automated browser tests use Chromium; the demonstration's sign-in and role journeys were also checked in Firefox and WebKit, and not in Safari itself. Unit tests and the demo container also run on Linux. No load testing and no screen-reader check. Light theme only.
 
 ## Before any public deployment
 

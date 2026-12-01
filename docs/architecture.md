@@ -1,4 +1,4 @@
-# Technical showcase
+# Architecture
 
 How NEXORA IT is put together: [system](#system-architecture), [database](#database), [sign-in and sessions](#sign-in-and-sessions), [permissions](#permissions), [ticket lifecycle](#ticket-lifecycle) and the [decisions behind them](#design-decisions).
 

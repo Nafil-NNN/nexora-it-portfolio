@@ -184,7 +184,8 @@ class World:
 def test_the_operations_are_every_bound_route_of_the_application(app_under_test):
     declared = {(method.upper(), path) for path, operations in app_under_test.openapi()["paths"].items()
                 for method in operations}
-    unbound = {("GET", f"{API}/health"), ("POST", f"{API}/auth/login"), ("GET", f"{API}/auth/me")}
+    unbound = {("GET", f"{API}/health"), ("POST", f"{API}/auth/login"), ("GET", f"{API}/auth/me"),
+               ("GET", f"{API}/auth/demo-accounts"), ("POST", f"{API}/auth/demo-login")}
 
     assert declared - unbound == {(o.method, API + o.template) for o in OPERATIONS.values()}
     assert unbound <= declared and len(OPERATIONS) == 13

@@ -45,6 +45,8 @@ MATRIX = {
     ("post", "/api/v1/users/{user_id}/reset-password"): row(admin=204),
 }
 LOGIN = ("post", "/api/v1/auth/login")  # needs no session: covered by its own tests below
+# Quick sign-in needs no session either. Off here; on, it is covered by the demonstration tests.
+QUICK = {("get", "/api/v1/auth/demo-accounts"), ("post", "/api/v1/auth/demo-login")}
 
 
 class World:
@@ -102,7 +104,22 @@ def test_the_matrix_lists_every_route_of_the_application(app_under_test):
     declared = {(method, path) for path, operations in app_under_test.openapi()["paths"].items()
                 for method in operations}
 
-    assert declared == set(MATRIX) | {LOGIN}
+    assert declared == set(MATRIX) | {LOGIN} | QUICK
+
+
+@pytest.mark.parametrize("actor", ACTORS)
+def test_quick_sign_in_does_nothing_where_it_is_off(world, actor):
+    caller = world.actor(actor)
+    http = a.client(world.app) if caller is None else caller.http
+    headers = {"origin": a.ORIGIN} if caller is None else caller.headers()
+    before = world.snapshot()
+
+    listed = http.get("/api/v1/auth/demo-accounts", headers=headers)
+    response = http.post("/api/v1/auth/demo-login", json={"role": "admin"}, headers=headers)
+
+    assert listed.json() == {"accounts": []}
+    assert response.status_code == 404 and "set-cookie" not in response.headers
+    assert world.snapshot() == before
 
 
 @pytest.mark.parametrize("actor", ACTORS)

@@ -23,9 +23,9 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BACKEND), str(Path(__file__).resolve().parent)]
 
 import pytest  # noqa: E402
-from db_smoke import has_console  # noqa: E402
 from sqlalchemy.exc import OperationalError  # noqa: E402
 
+from app.cli import has_console  # noqa: E402
 from db_tests import target  # noqa: E402
 from test_support import audit_temp  # noqa: E402
 
