@@ -29,8 +29,9 @@ API responses carry `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-ref
 | Web client | Served by the API with a content security policy that allows nothing from elsewhere |
 | Database | One exact database name; the service holds only the low-privilege role |
 | Indexing | Search engines are told not to index it |
+| Quick sign-in | Off unless turned on, and only in demonstration mode. A request names one of three roles, never an account; the server holds the allowlist. It has the same Origin check and per-address limit as a password sign-in, and each visitor gets their own session |
 
-Its own limits: demo passwords are shared, so anyone who has them can see and change tickets; text a visitor types stays until the next reset; anyone can lock a shared account for 15 minutes with wrong passwords; there is no bot protection. The client address used for sign-in limits depends on the host's proxy behaving as measured at setup.
+Its own limits: demo passwords are shared, so anyone who has them can see and change tickets; text a visitor types stays until the next reset; anyone can lock a shared account for 15 minutes with wrong passwords; there is no bot protection. With quick sign-in on, anyone who has the address can enter those three accounts, the administrator included, within the restrictions above; visitors using one account share its tickets and ticket limits. The client address used for sign-in limits depends on the host's proxy behaving as measured at setup.
 
 ## Accepted limitations
 

@@ -18,7 +18,14 @@
 import type { Send, SendOptions } from '../api/client.ts'
 import { ApiError, isRefusal } from '../api/errors.ts'
 import * as api from '../api/operations.ts'
-import type { ChangePasswordRequest, LoginRequest, SessionUser, SignedIn } from '../api/types.ts'
+import type {
+  ChangePasswordRequest,
+  DemoAccount,
+  LoginRequest,
+  Role,
+  SessionUser,
+  SignedIn,
+} from '../api/types.ts'
 import { StaleError } from './stale.ts'
 
 /**
@@ -135,9 +142,23 @@ export class SessionStore {
 
   /** Only when the latest check, or this tab's own sign-out, left no doubt that nobody is. */
   async signIn(credentials: LoginRequest): Promise<void> {
+    await this.enter(api.login(credentials))
+  }
+
+  /** The demonstration's password-free sign-in. The API decides whether and as whom. */
+  async signInDemo(role: Role): Promise<void> {
+    await this.enter(api.demoLogin(role))
+  }
+
+  /** The accounts that offers, none if it is off. Says nothing about the session. */
+  async demoAccounts(): Promise<DemoAccount[]> {
+    return (await this.send(api.demoAccounts())).accounts
+  }
+
+  private async enter(operation: api.Operation<SignedIn>): Promise<void> {
     if (this.state.status !== 'signed-out') throw new BusyError()
     await this.transition('ended', async () => {
-      this.accept(await this.send(api.login(credentials)))
+      this.accept(await this.send(operation))
       this.channel?.announce()
     })
   }

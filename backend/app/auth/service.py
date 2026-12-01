@@ -105,6 +105,34 @@ def _finish_login(factory, user_id, stored, correct, new_hash, presented) -> tup
         return False, SignedIn(user, sessions.create(db, user.id, now))
 
 
+def demo_login(
+    factory: sessionmaker[OrmSession], email: str, role: str, presented: bytes | None
+) -> SignedIn:
+    """A new session for a demonstration account, without a password.
+
+    The caller decides whether this is allowed at all and which accounts it may name. The
+    password lock is neither honoured nor cleared: no password is being guessed here, and
+    wrong guesses by one visitor must not shut the others out.
+    """
+    with factory() as db, db.begin():
+        user_id = db.execute(select(User.id).where(User.email == email)).scalar_one_or_none()
+        owner = None
+        if presented is not None:
+            owner = db.execute(
+                select(UserSession.user_id).where(UserSession.token_hash == presented)
+            ).scalar_one_or_none()
+        # In ascending id order, as every writer locks accounts.
+        locked = {i: sessions.lock_user(db, i, modify=True) for i in sorted({user_id, owner} - {None})}
+        user = locked.get(user_id)
+        if user is None or not user.is_active or user.role != role or user.must_change_password:
+            raise invalid_credentials()
+        now = sessions.db_now(db)
+        if presented is not None:
+            sessions.delete_one(db, presented)
+        sessions.delete_expired(db, user.id, now)
+        return SignedIn(user, sessions.create(db, user.id, now))
+
+
 def logout(factory: sessionmaker[OrmSession], identity: Identity, csrf_token: str) -> None:
     with factory() as db, db.begin():
         # FOR NO KEY UPDATE, so that logout waits for this user's changes already in flight.

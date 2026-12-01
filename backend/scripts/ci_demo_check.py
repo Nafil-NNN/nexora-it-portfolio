@@ -51,13 +51,14 @@ def main() -> int:
 
     environment = os.environ | {
         "APP_ENV": "production", "DEMO_MODE": "true", "RENDER_EXTERNAL_URL": ORIGIN,
+        "DEMO_QUICK_LOGIN": "true",
         "DATABASE_URL": f"postgresql+psycopg://{demo.APP}:{application}@127.0.0.1:5432/{demo.DATABASE}",
     }
     started = time.monotonic()
     docker("run", "--detach", "--name", NAME, "--network", "host",
            "--memory", "512m", "--memory-swap", "512m", "--cpus", "0.1",
            # Values come from the environment, so they are not on the command line.
-           "--env", "APP_ENV", "--env", "DEMO_MODE", "--env", "RENDER_EXTERNAL_URL", "--env", "DATABASE_URL",
+           "--env", "APP_ENV", "--env", "DEMO_MODE", "--env", "RENDER_EXTERNAL_URL", "--env", "DATABASE_URL", "--env", "DEMO_QUICK_LOGIN",
            IMAGE, env=environment)
     failed = True
     try:
@@ -90,12 +91,23 @@ def main() -> int:
                            json={"email": "aina.demo@example.com", "password": passwords.demo})
         print(f"reset while running; sign-in afterwards answers {again.status_code} (429: still limited)")
 
+        docker("restart", NAME)  # the sign-in limit is held in memory
+        for _ in range(150):
+            try:
+                httpx.get(f"{URL}/api/v1/health", timeout=5).raise_for_status()
+                break
+            except httpx.HTTPError:
+                time.sleep(2)
+        quick = subprocess.run(
+            [sys.executable, str(BACKEND / "scripts" / "verify_demo.py"), "--url", URL,
+             "--origin", ORIGIN, "--anonymous"])
+
         logs = subprocess.run(["docker", "logs", NAME], capture_output=True, text=True)
         text = logs.stdout + logs.stderr
         leaked = [value for value in (owner, application, passwords.admin, passwords.demo) if value in text]
         print(f"passwords in the container log: {len(leaked)}")
         failed = bool(
-            verify.returncode or leaked or state != "true false 0" or user == "0"
+            verify.returncode or quick.returncode or leaked or state != "true false 0" or user == "0"
             or again.status_code not in (200, 429) or "tooling" in files or "migrations" in files
         )
         if failed:

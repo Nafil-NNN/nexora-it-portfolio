@@ -160,7 +160,9 @@ def assert_refused_for_the_reference(world: World, response) -> None:
 
 # Every route is either bound or a named exception.
 
-EXCEPTIONS = {("GET", "/api/v1/health"), ("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me")}
+# The two demo routes come before any session exists, like sign-in itself.
+EXCEPTIONS = {("GET", "/api/v1/health"), ("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"),
+              ("GET", "/api/v1/auth/demo-accounts"), ("POST", "/api/v1/auth/demo-login")}
 DOCUMENTATION = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 BINDING = {dependencies.current_identity, dependencies.verified_identity, dependencies.logout_identity}
 

@@ -221,6 +221,35 @@ def change_app_password(target: Target, current: str, new: str) -> int:
             " WHERE usename = current_user AND pid <> pg_backend_pid()").fetchall())
 
 
+def account_states(target: Target, app_password: str, passwords: dict[str, str]) -> list[str]:
+    """Read-only: whether each demo account can be signed in to with the given passwords.
+
+    Checks the stored hashes here, so no sign-in is attempted and no lock or count is touched.
+    """
+    hasher = PasswordService()
+    with _read_only(target, DATABASE, APP, app_password) as connection:
+        rows = {row[0]: row[1:] for row in connection.execute(
+            "SELECT email, is_active, must_change_password,"
+            " coalesce(locked_until > clock_timestamp(), false), password_hash FROM public.users")}
+    lines = []
+    for account in seed_data.ACCOUNTS:
+        found = rows.get(account.email)
+        if found is None:
+            lines.append(f"{account.email} ({account.role}): MISSING")
+            continue
+        active, must_change, locked, stored = found
+        given = passwords["admin" if account.role == "admin" else "demo"]
+        lines.append(
+            f"{account.email} ({account.role}): "
+            + ("active" if active else "deactivated" + ("" if not account.active else " UNEXPECTED"))
+            + (", must change password" if must_change else "")
+            + (", LOCKED for a few minutes" if locked else "")
+            + (", saved password matches" if hasher.verify(stored, given)
+               else ", saved password DOES NOT MATCH")
+        )
+    return lines
+
+
 def engine_for(target: Target, role: str, password: str) -> Engine:
     url = URL.create(
         "postgresql+psycopg", username=role, password=password, host=target.host,

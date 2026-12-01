@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import type { DemoAccount, Role } from '../api/types.ts'
 import { Button } from '../components/Button.tsx'
 import { Alert } from '../components/feedback.tsx'
 import { PasswordField, TextField } from '../components/fields.tsx'
 import { BoltIcon, ChartIcon, Logo, ShieldIcon } from '../components/icons.tsx'
 import { DemoNotice } from '../components/DemoNotice.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
+import { QuickAccess } from '../components/QuickAccess.tsx'
 import { problemOf } from '../data/problem.ts'
 import { PUBLIC_DEMO } from '../lib/demo.ts'
 import { useSession, useSessionStore } from '../session/context.ts'
@@ -75,11 +77,41 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [accounts, setAccounts] = useState<DemoAccount[]>([])
+  const [entering, setEntering] = useState<Role | null>(null)
   const ended = session.status === 'signed-out' && session.reason === 'ended'
+  const quick = accounts.length > 0
+
+  useEffect(() => {
+    if (!PUBLIC_DEMO) return
+    let live = true
+    // Without an answer, the email form is all there is.
+    store.demoAccounts().then(
+      (offered) => live && setAccounts(offered),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [store])
+
+  async function enter(role: Role) {
+    if (busy || entering) return
+    setEntering(role)
+    setMessage('')
+    try {
+      await store.signInDemo(role)
+    } catch (error) {
+      const problem = problemOf(error)
+      if (problem) setMessage(problem.message)
+    } finally {
+      setEntering(null)
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || entering) return
     if (!email.trim() || !password) {
       setMessage('Enter your email address and password.')
       return
@@ -99,18 +131,39 @@ export function LoginPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
       <div className="flex items-center justify-center px-4 py-10 lg:order-last">
-        <div className="stagger w-full max-w-sm space-y-6">
+        <div className={`stagger w-full space-y-6 ${PUBLIC_DEMO ? 'max-w-md' : 'max-w-sm'}`}>
           <div className="flex items-center gap-3 lg:hidden">
             <Logo />
             <p className="font-display font-bold tracking-wide">NEXORA IT</p>
           </div>
           <PageHeader
             title="Sign in"
-            description={PUBLIC_DEMO ? 'Use a demo account to continue.' : 'Use your work account to continue.'}
+            description={
+              quick
+                ? 'Choose a role to look around, or use an email and password.'
+                : PUBLIC_DEMO
+                  ? 'Use a demo account to continue.'
+                  : 'Use your work account to continue.'
+            }
           />
           {PUBLIC_DEMO && <DemoNotice />}
           {ended && <Alert tone="info">Your session ended. Sign in again.</Alert>}
           {message && <Alert>{message}</Alert>}
+          {quick && (
+            <>
+              <QuickAccess
+                accounts={accounts}
+                entering={entering}
+                disabled={busy || entering !== null}
+                onChoose={(role) => void enter(role)}
+              />
+              <p className="text-muted flex items-center gap-3 text-sm">
+                <span aria-hidden="true" className="bg-ink/15 h-px flex-1" />
+                or sign in with email
+                <span aria-hidden="true" className="bg-ink/15 h-px flex-1" />
+              </p>
+            </>
+          )}
           <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
             <TextField
               label="Email address"
@@ -130,11 +183,13 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
-          <p className="text-muted text-sm">
-            {PUBLIC_DEMO
-              ? 'Demo accounts are listed with the project.'
-              : 'Forgotten your password? Ask an administrator to reset it.'}
-          </p>
+          {!quick && (
+            <p className="text-muted text-sm">
+              {PUBLIC_DEMO
+                ? 'Demo account passwords are not published.'
+                : 'Forgotten your password? Ask an administrator to reset it.'}
+            </p>
+          )}
         </div>
       </div>
       <Showcase />

@@ -18,6 +18,10 @@ const SESSION_USER = {
 
 const SIGNED_IN = { user: SESSION_USER, csrf_token: true, session_ref: true } satisfies Fields<T.SignedIn>
 
+const DEMO_ACCOUNTS = {
+  accounts: { role: true, full_name: true } satisfies Fields<T.DemoAccount>,
+} satisfies Fields<T.DemoAccounts>
+
 const ACCOUNT = {
   id: true, email: true, full_name: true, role: true, is_active: true, must_change_password: true,
 } satisfies Fields<T.Account>
@@ -45,6 +49,8 @@ const DASHBOARD = {
 export const CONTRACT: { method: string; path: string; answer: Shape | null }[] = [
   { method: 'get', path: '/api/v1/health', answer: null },
   { method: 'post', path: '/api/v1/auth/login', answer: SIGNED_IN },
+  { method: 'get', path: '/api/v1/auth/demo-accounts', answer: DEMO_ACCOUNTS },
+  { method: 'post', path: '/api/v1/auth/demo-login', answer: SIGNED_IN },
   { method: 'post', path: '/api/v1/auth/logout', answer: null },
   { method: 'get', path: '/api/v1/auth/me', answer: SIGNED_IN },
   { method: 'post', path: '/api/v1/auth/change-password', answer: SIGNED_IN },

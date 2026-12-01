@@ -12,6 +12,9 @@ saved file, writes a new file and puts the new DATABASE_URL on the clipboard. No
 github-secrets checks the database read-only and then stores what the daily reset needs as
 GitHub Actions secrets of this repository, from the newest saved file. It needs `gh` signed in.
 
+logins checks the demo accounts read-only against the newest saved file and copies the
+administrator's password (or with --copy others, the other accounts') to the clipboard.
+
 The other commands:
 
     .venv\\Scripts\\python scripts\\demo_database.py provision    # once, on a new Neon project
@@ -153,6 +156,8 @@ def run(options: argparse.Namespace) -> int:
         return setup(target, options.admin_role, options.admin_database)
     if command == "rotate-app":
         return rotate_app(target)
+    if command == "logins":
+        return logins(target, options.copy)
     if command == "github-secrets":
         return github_secrets(target)
     if command == "diagnose":
@@ -420,6 +425,17 @@ def github_secrets(target: demo.Target, folder: Path = SECRETS_FOLDER) -> int:
     return 0
 
 
+def logins(target: demo.Target, which: str, folder: Path = SECRETS_FOLDER) -> int:
+    passwords = saved_passwords(folder)
+    for line in demo.account_states(target, passwords["application"], passwords):
+        print(line)
+    key, label = (("admin", "administrator's") if which == "admin"
+                  else ("demo", "other accounts'"))
+    if copy_to_clipboard(passwords[key]):
+        print(f"\nThe {label} password is on your clipboard. Copy something else when done.")
+    return 0
+
+
 def password_test() -> int:
     """Say what the terminal delivers, without showing, keeping or sending it."""
     print("Nothing is stored or sent. Enter a password the way you would when provisioning.")
@@ -439,9 +455,10 @@ def report_project(confirmed: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_database.py")
-    parser.add_argument("command", choices=["setup", "rotate-app", "github-secrets", "provision", "check", "reset", "password-test", "diagnose"])
+    parser.add_argument("command", choices=["setup", "rotate-app", "logins", "github-secrets", "provision", "check", "reset", "password-test", "diagnose"])
     parser.add_argument("--host", help="Neon direct endpoint host (otherwise asked)")
     parser.add_argument("--project", help="Neon project id (otherwise asked)")
+    parser.add_argument("--copy", choices=["admin", "others"], default="admin", help="logins only")
     parser.add_argument("--admin-role", default="neondb_owner", help="setup only")
     parser.add_argument("--admin-database", default="neondb", help="setup only")
     parser.add_argument("--unattended", action="store_true", help="reset only: no prompts")

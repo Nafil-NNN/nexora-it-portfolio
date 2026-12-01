@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     audit_log_dir: Path = AUDIT_LOG_DIR
     # The public demonstration: shared accounts cannot be changed. Required in production.
     demo_mode: bool = False
+    # Lets anyone enter one of three demonstration accounts without a password.
+    demo_quick_login: bool = False
     # The header in which a trusted proxy gives the visitor's address.
     client_ip_header: Literal["x-forwarded-for", "cf-connecting-ip"] = "x-forwarded-for"
     # Logs the addresses seen at sign-in, for setting up trusted proxies. Otherwise leave off.
@@ -176,6 +178,8 @@ class Settings(BaseSettings):
             _require_verified_tls(self.database_url)
         if self.demo_mode and self.app_env is AppEnv.DEVELOPMENT:
             raise ValueError("DEMO_MODE is for production and test only")
+        if self.demo_quick_login and not self.demo_mode:
+            raise ValueError("DEMO_QUICK_LOGIN is allowed only in demo mode")
         if self.client_ip_diagnostics and not self.demo_mode:
             raise ValueError("CLIENT_IP_DIAGNOSTICS is allowed only in demo mode")
         if self.client_ip_header != "x-forwarded-for" and not self.trusted_proxies:

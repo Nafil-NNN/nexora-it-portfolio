@@ -75,6 +75,16 @@ export interface LoginRequest {
   password: string
 }
 
+/** A demonstration account that may be entered without a password. */
+export interface DemoAccount {
+  role: Role
+  full_name: string
+}
+
+export interface DemoAccounts {
+  accounts: DemoAccount[]
+}
+
 export interface ChangePasswordRequest {
   current_password: string
   new_password: string

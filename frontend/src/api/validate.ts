@@ -32,6 +32,14 @@ export function isSignedIn(value: unknown): value is SignedIn {
   )
 }
 
+export const isDemoAccounts = (value: unknown): value is T.DemoAccounts =>
+  isObject(value) &&
+  Array.isArray(value.accounts) &&
+  value.accounts.every(
+    (account: unknown) =>
+      isObject(account) && ROLES.includes(account.role as Role) && isText(account.full_name),
+  )
+
 const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const isString = (value: unknown) => typeof value === 'string'
