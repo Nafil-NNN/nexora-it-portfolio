@@ -25,7 +25,7 @@ from test_support import audit_temp
 from tooling import e2e, preparation, processes
 from tooling_tests import support
 from tooling_tests.test_a_seed import command as seed_command
-from tooling_tests.test_c_runner import NOTHING, python
+from tooling_tests.test_c_runner import NOTHING
 
 APP, OWNER = "nexora_test_app", "nexora_test_owner"
 NOT, UNSURE, DONE = "not committed", "uncertain", "committed"

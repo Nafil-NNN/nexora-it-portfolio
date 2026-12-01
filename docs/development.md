@@ -57,7 +57,6 @@ npx playwright install chromium
 ```powershell
 # Backend (from backend/)
 .venv\Scripts\python -m pip check
-.venv\Scripts\python scripts\check_imports.py
 .venv\Scripts\python -m pytest -v
 
 # Frontend (from frontend/)
@@ -160,16 +159,6 @@ npm run dev
 
 `run_dev_api.py` serves `nexora_dev` only. For other settings, set them as under Settings and run `.venv\Scripts\python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers`. The database is checked when first used, so apply the migrations first, and a wrong password shows only then. The development server forwards `/api` to the API, so the browser sees one origin. `GET /api/v1/health` needs no sign-in, does not touch the database and returns only `{"status":"ok"}`. `/docs`, `/redoc` and `/openapi.json` are served in `development` and `test` only.
 
-## Database smoke test
-
-Needs the local PostgreSQL databases and roles. It runs a read-only `SELECT 1` against the two test databases as `nexora_test_app` and asks for that role's password at a hidden prompt. Run it in your own terminal, from `backend/`:
-
-```powershell
-.venv\Scripts\python scripts\db_smoke.py
-```
-
-The result is also written to `backend/db-smoke.log`, which Git ignores and which holds no password.
-
 ## Dependencies
 
 - Python: direct pins are in `requirements.txt` and `requirements-dev.txt`; the full set is in `requirements.lock`. The lock was produced on Windows and has no file hashes.
@@ -188,6 +177,7 @@ The application reads environment variables, and outside production also a `.env
 | `MIGRATION_DATABASE_URL` | Read by the migration tool only |
 | `AUDIT_LOG_DIR` | Optional absolute path for the audit log; default `backend/logs/audit` |
 | `DEMO_MODE` | Turns off account and password changes; required in `production`, refused in `development` |
+| `DEMO_QUICK_LOGIN` | Password-free entry to three demo accounts; only with `DEMO_MODE`. See [deployment](deployment.md#quick-sign-in) |
 | `CLIENT_IP_HEADER`, `CLIENT_IP_DIAGNOSTICS` | For a hosted copy behind a proxy; see [deployment](deployment.md) |
 | `WEB_DIST_DIR` | Optional absolute path of the built web client, which the API then serves |
 | `RATE_LIMIT_*` | Accepted only when `APP_ENV` is `test` |
@@ -268,10 +258,12 @@ Runs `backend/tooling_tests` on a throwaway PostgreSQL server that it creates an
 | `POST /api/v1/auth/logout` | Ends the current session |
 | `GET /api/v1/auth/me` | The signed-in user, CSRF token and session reference |
 | `POST /api/v1/auth/change-password` | Signs out every session and issues a new one |
+| `GET /api/v1/auth/demo-accounts` | The roles offered by quick sign-in; empty when it is off |
+| `POST /api/v1/auth/demo-login` | Quick sign-in by role; `404` when it is off |
 
 Every state-changing request needs the configured `Origin`. Signed-in changes also need the `X-CSRF-Token` header. While a password is temporary, only these account endpoints work.
 
-**Session reference.** `session_ref` names one session. It is in the answers of sign-in, `/auth/me` and password change. Every other request made under a session, reads included, sends it once in `X-Session-Ref`: dashboard, tickets, users, sign-out and password change. Sign-in, `/auth/me` and `/health` do not.
+**Session reference.** `session_ref` names one session. It is in the answers of sign-in, `/auth/me` and password change. Every other request made under a session, reads included, sends it once in `X-Session-Ref`: dashboard, tickets, users, sign-out and password change. Sign-in, quick sign-in, `/auth/me` and `/health` do not.
 
 - A missing, repeated or different value is `409 SESSION_MISMATCH`. Nothing is carried out, the session is not extended and the cookie is not cleared. Without a live session the answer is still `401`.
 - It is checked after `Origin` and the session, and before CSRF, the password gate, role, input and limits.
@@ -279,7 +271,7 @@ Every state-changing request needs the configured `Origin`. Signed-in changes al
 - The reference grants nothing by itself. It is not logged, and does not belong in URLs or browser storage.
 - The web client sends it with every request made under a session (see [Web client](#web-client)).
 
-Before using a database connection the API checks that the real database and role are an allowed pair for `APP_ENV` (`development`: `nexora_dev` as `nexora_app`; `test`: `nexora_test` or `nexora_e2e` as `nexora_test_app`) and that the role has no extra privileges. No production target is defined yet, so the API does not start in production.
+Before using a database connection the API checks that the real database and role are an allowed pair for `APP_ENV` (`development`: `nexora_dev` as `nexora_app`; `test`: `nexora_test` or `nexora_e2e` as `nexora_test_app`; `production`: only the demonstration, `nexora_demo` as `nexora_demo_app`) and that the role has no extra privileges.
 
 ### Administrator commands
 

@@ -25,7 +25,7 @@ from app import seed, seed_data
 from app.auth import service as auth_service
 from app.auth.passwords import PasswordService
 from app.config import AppEnv
-from app.db.guard import GuardError, guard_connection
+from app.db.guard import guard_connection
 from app.db.runtime import verify_connection
 from tooling import preparation
 
