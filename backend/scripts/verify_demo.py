@@ -8,8 +8,8 @@ passwords are asked for at hidden prompts, or read from NEXORA_VERIFY_ADMIN_PASS
 NEXORA_VERIFY_DEMO_PASSWORD, or with --saved from the newest file in NEXORA-demo-secrets.
 Cookies, tokens and passwords are never printed.
 
-With --anonymous no password is used: only the pages, headers, Origin check and sign-in limit
-are checked.
+With --anonymous no password is used: only the pages, headers, Origin check, quick sign-in (if it
+is on) and sign-in limit are checked.
 
 Exit code 0 only if every check passed.
 """
@@ -96,9 +96,9 @@ def pages(site: Site, check: Checks) -> None:
     policy = h.get("content-security-policy", "")
     check("strict content policy on the page",
           "default-src 'none'" in policy and "script-src 'self'" in policy and "unsafe" not in policy)
-    check("page headers: no sniffing, no framing, no referrer, no store",
+    check("page headers: no sniffing, no framing, referrer kept to this site, no store",
           (h.get("x-content-type-options"), h.get("x-frame-options"), h.get("referrer-policy"),
-           h.get("cache-control")) == ("nosniff", "DENY", "no-referrer", "no-store"))
+           h.get("cache-control")) == ("nosniff", "DENY", "same-origin", "no-store"))
     check("HSTS is sent", "max-age=" in h.get("strict-transport-security", ""))
     check("search engines are told not to index", "noindex" in h.get("x-robots-tag", ""))
     check("API answers forbid all content",
@@ -215,6 +215,47 @@ def burst(site: Site, check: Checks, demo_password: str) -> None:
     check("the service is still up", site.request("GET", "/api/v1/health").status_code == 200)
 
 
+def quick_login(site: Site, check: Checks) -> None:
+    """Password-free demonstration sign-in: only the listed roles, with every other control."""
+    offered = [a["role"] for a in site.request("GET", "/api/v1/auth/demo-accounts").json()["accounts"]]
+
+    def enter(role: str, **headers) -> httpx.Response:
+        if "origin" not in headers:  # a wrong Origin is refused before the attempt is counted
+            site.sign_ins += 1
+        return site.request("POST", "/api/v1/auth/demo-login", json={"role": role},
+                            headers={"origin": site.origin, **headers})
+
+    if not offered:
+        response = enter("admin")
+        check("quick sign-in is off", response.status_code == 404, str(response.status_code))
+        return
+    check("quick sign-in offers exactly the three roles", offered == ["admin", "it_support", "employee"])
+    check("quick sign-in with a foreign Origin is refused",
+          code(enter("admin", origin="https://evil.example")) == "CSRF_FAILED")
+    visitors = {}
+    for role in offered:
+        response = enter(role)
+        ok = response.status_code == 200 and response.json()["user"]["role"] == role
+        check(f"quick sign-in as {role}", ok, str(response.status_code))
+        if not ok:
+            return
+        visitors[role] = Visitor(site, response)
+    admin, support, employee = (visitors[role] for role in offered)
+    check("only the administrator may list accounts",
+          [v.send("GET", "/users").status_code for v in (admin, support, employee)] == [200, 403, 403])
+    response = admin.send("POST", f"/users/{employee.id}/reset-password",
+                          {"temporary_password": "synthetic-Replacement-1"})
+    check("a quick administrator cannot reset a password", code(response) == "DEMO_RESTRICTED")
+    check("one session cannot use another's reference",
+          code(admin.send("GET", "/tickets", x_session_ref=employee.ref)) == "SESSION_MISMATCH")
+    check("signing one visitor out leaves the others",
+          employee.send("POST", "/auth/logout").status_code == 204
+          and employee.send("GET", "/tickets").status_code == 401
+          and admin.send("GET", "/tickets").status_code == 200)
+    for visitor in (admin, support):
+        visitor.send("POST", "/auth/logout")
+
+
 def rate_limit(site: Site, check: Checks) -> None:
     """Forged address headers must not buy more attempts. Uses an address that has no account."""
     allowed = SIGN_INS_PER_ADDRESS - site.sign_ins
@@ -267,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
         if not options.anonymous:
             sessions(site, check, admin_password, demo_password)
             burst(site, check, demo_password)
+        else:
+            quick_login(site, check)
         rate_limit(site, check)
     except httpx.HTTPError as error:
         check("the service stayed reachable", False, type(error).__name__)

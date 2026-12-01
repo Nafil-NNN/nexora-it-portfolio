@@ -39,6 +39,10 @@ More screens: [sign in](docs/media/screenshots/01-sign-in.png), [new ticket](doc
 
 ![The same interface on desktop, tablet and phone](docs/media/responsive.png)
 
+**Demonstration build:** visitors can enter as an administrator, IT support or employee with one click.
+
+![Sign-in page with one-click cards for the administrator, IT support and employee roles](docs/media/screenshots/12-demo-quick-access.png)
+
 ## Features
 
 - Sign in and out, forced replacement of temporary passwords, own password change.
@@ -49,7 +53,7 @@ More screens: [sign in](docs/media/screenshots/01-sign-in.png), [new ticket](doc
 - Dashboard counts limited to what each role may see.
 - Account administration: create, edit, change role, deactivate, reactivate, reset password.
 - Responsive from 320 px, keyboard operable, with motion that respects "reduce motion".
-- A restricted demonstration mode in which the server refuses every account and password change.
+- A restricted demonstration mode in which the server refuses every account and password change, with optional one-click entry by role.
 
 Not included: ticket history screen, search, attachments, email, SLA tracking, asset management.
 
@@ -89,14 +93,14 @@ Argon2id passwords, revocable sessions, Origin and CSRF checks, server-side auth
 
 | Suite | Tests |
 |---|---|
-| Backend unit | 939 |
+| Backend unit | 970 |
 | Database, authorization and concurrency, on real PostgreSQL | 921 |
 | Database tooling and demonstration reset, on a throwaway server | 299 (2 deselected) |
-| Web client unit | 313 |
+| Web client unit | 315 |
 | Browser, with a stand-in API, including axe accessibility checks | 105 |
 | Browser, with the real API and database | 23 |
 
-All passed at their latest run (November 2026); the real-database browser journeys and part of the tooling suite were last run before the demonstration mode was added. Continuous integration runs the unit and stand-in browser tests on Linux and checks the demonstration image against PostgreSQL 18. Coverage is not measured; browsers other than Chromium are untested.
+All passed at their latest run (November 2026); the real-database browser journeys and part of the tooling suite were last run before the demonstration mode was added. Continuous integration runs the unit and stand-in browser tests on Linux and checks the demonstration image against PostgreSQL 18. Coverage is not measured; automated browser tests use Chromium; sign-in and the demonstration's role journeys were also checked in Firefox and WebKit.
 
 ## Run it locally
 

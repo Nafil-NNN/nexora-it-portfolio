@@ -95,6 +95,7 @@ describe('the session reference header', () => {
   ]
   const unbound: api.Operation<unknown>[] = [
     api.health(), api.login({ email: 'a@example.com', password: 'x' }), api.me(),
+    api.demoAccounts(), api.demoLogin('employee'),
   ]
   const template = ({ method, path }: api.Operation<unknown>) =>
     `${method.toLowerCase()} ${path.replace('/tickets/1', '/tickets/{ticket_id}').replace('/users/1', '/users/{user_id}')}`

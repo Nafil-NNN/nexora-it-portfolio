@@ -16,6 +16,10 @@ services:
         value: production
       - key: DEMO_MODE
         value: "true"
+      # Password-free entry to three demo accounts, for anyone who has the address. Turn on
+      # only when the demonstration is approved to be public.
+      - key: DEMO_QUICK_LOGIN
+        value: "false"
       - key: DATABASE_URL # the application role only, never the owner
         sync: false
       # On only until the proxy has been measured; then "false", with TRUSTED_PROXIES and

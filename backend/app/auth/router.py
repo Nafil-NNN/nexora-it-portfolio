@@ -1,10 +1,15 @@
-"""POST /auth/login, /auth/logout, /auth/change-password and GET /auth/me."""
+"""POST /auth/login, /auth/logout, /auth/change-password and GET /auth/me.
 
-from typing import Annotated
+In a demonstration with quick sign-in turned on, GET /auth/demo-accounts lists the accounts that
+may be entered without a password, and POST /auth/demo-login enters one of them by role.
+"""
+
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import seed_data
 from app.auth import service
 from app.auth.dependencies import (
     CSRF_HEADER,
@@ -14,12 +19,22 @@ from app.auth.dependencies import (
     login_gate,
     logout_identity,
     presented_token,
+    require_origin,
     verified_identity,
 )
 from app.auth.passwords import MAX_LENGTH
 from app.auth.sessions import Identity
+from app.errors import ApiError
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+# The only accounts that can ever be entered without a password, one for each role offered.
+# Fixed here: a request names a role, never an account.
+QUICK_ACCOUNTS = {
+    account.role: account
+    for account in seed_data.ACCOUNTS
+    if account.key in ("admin", "farid", "aina")
+}
 
 
 class _Strict(BaseModel):
@@ -40,6 +55,19 @@ class LoginRequest(_Strict):
     @classmethod
     def _normalize(cls, value: str) -> str:
         return _printable(value.strip().lower())
+
+
+class DemoLoginRequest(_Strict):
+    role: Literal["admin", "it_support", "employee"]
+
+
+class DemoAccountOut(BaseModel):
+    role: str
+    full_name: str
+
+
+class DemoAccountsOut(BaseModel):
+    accounts: list[DemoAccountOut]
 
 
 class ChangePasswordRequest(_Strict):
@@ -97,6 +125,38 @@ def login(
     state = request.app.state
     result = service.login(
         state.db, state.passwords, data.email, data.password, presented_token(request)
+    )
+    return _signed_in(request, response, result)
+
+
+@router.get("/demo-accounts")
+def demo_accounts(request: Request) -> DemoAccountsOut:
+    """Empty unless quick sign-in is on."""
+    if not request.app.state.settings.demo_quick_login:
+        return DemoAccountsOut(accounts=[])
+    return DemoAccountsOut(accounts=[
+        DemoAccountOut(role=role, full_name=QUICK_ACCOUNTS[role].full_name)
+        for role in ("admin", "it_support", "employee")
+    ])
+
+
+def quick_login_gate(request: Request) -> None:
+    """Off: there is no such thing. On: the same Origin check and limit as a password sign-in."""
+    if not request.app.state.settings.demo_quick_login:
+        raise ApiError(404, "NOT_FOUND", "Not Found")
+    require_origin(request)
+    login_gate(request, None)
+
+
+@router.post("/demo-login")
+def demo_login(
+    request: Request,
+    response: Response,
+    data: DemoLoginRequest = Depends(json_body(DemoLoginRequest, after=quick_login_gate)),
+) -> SignedInOut:
+    account = QUICK_ACCOUNTS[data.role]
+    result = service.demo_login(
+        request.app.state.db, account.email, account.role, presented_token(request)
     )
     return _signed_in(request, response, result)
 

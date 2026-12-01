@@ -21,6 +21,7 @@ logger = logging.getLogger("nexora")
 # refused, so a new route stays blocked until it is listed here.
 DEMO_ALLOWED = (
     ("POST", re.compile(r"/api/v1/auth/login")),
+    ("POST", re.compile(r"/api/v1/auth/demo-login")),
     ("POST", re.compile(r"/api/v1/auth/logout")),
     ("POST", re.compile(r"/api/v1/tickets")),
     ("PUT", re.compile(r"/api/v1/tickets/[0-9]+/assignee")),
@@ -156,6 +157,10 @@ class SecurityMiddleware:
                     headers["Content-Security-Policy"] = API_POLICY
                 elif self.web and not path.startswith(DOCS_PATHS):  # the documentation needs more
                     headers["Content-Security-Policy"] = WEB_POLICY
+                    # With "no-referrer", Firefox and Safari send "Origin: null" with the
+                    # page's own requests, which the Origin check must refuse. "same-origin"
+                    # still tells other sites nothing.
+                    headers["Referrer-Policy"] = "same-origin"
                     if path.startswith("/assets/") and message["status"] == 200:
                         # Built file names change with their content and hold no user data.
                         headers["Cache-Control"] = "public, max-age=31536000, immutable"

@@ -57,9 +57,10 @@ class Demo:
                 for table in demo.DATA_TABLES
             }
 
-    def app(self, audit_dir) -> TestClient:
+    def app(self, audit_dir, **options) -> TestClient:
         settings = Settings(
             _env_file=None, app_env=AppEnv.PRODUCTION, demo_mode=True, allowed_origin=ORIGIN,
+            **options,
             audit_log_dir=audit_dir,
             database_url=f"postgresql+psycopg://{demo.APP}:{self.app_password}"
                          f"@{cluster.HOST}:{self.server.port}/{demo.DATABASE}",
@@ -256,6 +257,83 @@ def test_rotation_with_a_stale_password_changes_nothing(ready, monkeypatch, tmp_
 
     assert demo.signs_in(ready.target, demo.APP, ready.app_password)
     assert len(list((tmp_path / "secrets").iterdir())) == 1
+
+
+def quick(client, role: str):
+    response = client.post("/api/v1/auth/demo-login", json={"role": role}, headers={"origin": ORIGIN})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["user"]["role"] == role
+    return {"origin": ORIGIN, "x-session-ref": body["session_ref"], "x-csrf-token": body["csrf_token"]}
+
+
+def test_quick_sign_in_enters_each_role_with_its_own_permissions(ready, audit_dir):
+    app = ready.app(audit_dir, demo_quick_login=True)
+    admin, support, employee = (TestClient(app.app, base_url=ORIGIN) for _ in range(3))
+    heads = [quick(c, r) for c, r in ((admin, "admin"), (support, "it_support"), (employee, "employee"))]
+
+    codes = [c.get("/api/v1/users", headers=h).status_code
+             for c, h in zip((admin, support, employee), heads)]
+    assert codes == [200, 403, 403]
+    assert employee.post("/api/v1/tickets", json=TICKET, headers=heads[2]).status_code == 201
+    assert admin.post("/api/v1/tickets", json=TICKET, headers=heads[0]).status_code == 403
+    refused = admin.post("/api/v1/users/1/reset-password", json={"temporary_password": "x" * 20},
+                         headers=heads[0])
+    assert refused.json()["error"]["code"] == "DEMO_RESTRICTED"
+
+
+def test_two_visitors_to_one_account_have_separate_sessions(ready, audit_dir):
+    app = ready.app(audit_dir, demo_quick_login=True)
+    first, second = (TestClient(app.app, base_url=ORIGIN) for _ in range(2))
+    one, two = quick(first, "employee"), quick(second, "employee")
+
+    assert one["x-session-ref"] != two["x-session-ref"] and one["x-csrf-token"] != two["x-csrf-token"]
+    assert first.get("/api/v1/tickets", headers=two).status_code == 409
+    assert first.post("/api/v1/auth/logout", headers=one).status_code == 204
+    assert first.get("/api/v1/tickets", headers=one).status_code == 401
+    assert second.get("/api/v1/tickets", headers=two).status_code == 200
+
+
+def test_wrong_password_guesses_do_not_shut_quick_sign_in(ready, audit_dir):
+    client = ready.app(audit_dir, demo_quick_login=True)
+    for _ in range(5):
+        client.post("/api/v1/auth/login", json={"email": EMPLOYEE.email, "password": "wrong"},
+                    headers={"origin": ORIGIN})
+    locked = client.post("/api/v1/auth/login", headers={"origin": ORIGIN},
+                         json={"email": EMPLOYEE.email, "password": PASSWORDS.demo})
+    assert locked.status_code == 401
+
+    quick(client, "employee")
+
+    assert ready.value(f"SELECT locked_until > now() FROM users WHERE email = '{EMPLOYEE.email}'")
+
+
+def test_quick_sign_in_refuses_a_changed_account_and_anything_unlisted(ready, audit_dir):
+    client = ready.app(audit_dir, demo_quick_login=True)
+    for body in ({"role": "root"}, {"role": "admin", "email": EMPLOYEE.email}, {}):
+        assert client.post("/api/v1/auth/demo-login", json=body,
+                           headers={"origin": ORIGIN}).status_code == 422
+    ready.run("UPDATE users SET role = 'admin' WHERE email = 'aina.demo@example.com'")
+
+    response = client.post("/api/v1/auth/demo-login", json={"role": "employee"},
+                           headers={"origin": ORIGIN})
+
+    assert response.status_code == 401 and "set-cookie" not in response.headers
+
+
+def test_logins_reports_each_account_without_signing_in(ready, monkeypatch, capsys):
+    saved = {"admin": PASSWORDS.admin, "demo": "not-the-demo-password", "application": ready.app_password}
+    copied: list[str] = []
+    monkeypatch.setattr(demo_database, "saved_passwords", lambda folder: saved)
+    monkeypatch.setattr(demo_database, "copy_to_clipboard", lambda value: copied.append(value) or True)
+    before = ready.snapshot()
+
+    assert demo_database.logins(ready.target, "admin") == 0
+
+    output = capsys.readouterr().out
+    assert "admin.demo@example.com (admin): active, saved password matches" in output
+    assert "DOES NOT MATCH" in output and PASSWORDS.admin not in output
+    assert copied == [PASSWORDS.admin] and ready.snapshot() == before
 
 
 def test_reset_restores_the_demo_and_signs_everyone_out(ready, audit_dir):

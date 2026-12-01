@@ -3,7 +3,7 @@
 // changed. An operation is bound to a session unless it says otherwise.
 
 import type * as T from './types.ts'
-import { isAccount, isDashboard, isPageOf, isSignedIn, isTicket } from './validate.ts'
+import { isAccount, isDashboard, isDemoAccounts, isPageOf, isSignedIn, isTicket } from './validate.ts'
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH'
 
@@ -61,6 +61,12 @@ function id(value: number): number {
 export const health = () => ({ ...operation<T.Health>('GET', '/health'), unbound: true })
 
 export const login = (body: T.LoginRequest) => ({ ...session('POST', '/auth/login', body), unbound: true })
+export const demoAccounts = () => ({
+  ...operation<T.DemoAccounts>('GET', '/auth/demo-accounts'),
+  accepts: isDemoAccounts,
+  unbound: true,
+})
+export const demoLogin = (role: T.Role) => ({ ...session('POST', '/auth/demo-login', { role }), unbound: true })
 export const logout = () => operation<void>('POST', '/auth/logout', undefined, 204)
 export const me = () => ({ ...session('GET', '/auth/me'), unbound: true })
 export const changePassword = (body: T.ChangePasswordRequest) =>

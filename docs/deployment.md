@@ -24,6 +24,14 @@ One origin, so no CORS. One process, because rate limits are held in memory. The
 
 Every page says that this is a public demonstration and that personal or confidential information must not be entered.
 
+## Quick sign-in
+
+With `DEMO_QUICK_LOGIN` = `true`, the sign-in page offers **Administrator**, **IT Support** and **Employee** cards that need no password. Email and password sign-in stays. The setting is `false` in `render.yaml` until the demonstration is approved to be public; no password or account address is in the web client.
+
+The accounts are shared: visitors see each other's tickets, and the employee account's ticket limits apply to all of them together. Sessions are separate, so signing out ends only your own.
+
+`demo_database.py logins --host <endpoint host> --project <project id>` shows, read-only, whether each demo account matches the saved passwords, and copies one to the clipboard.
+
 ## Free-plan limitations
 
 - **Slow first visit.** The service sleeps after 15 minutes without traffic and takes about a minute to wake. The database also sleeps and adds a short delay.
@@ -38,6 +46,7 @@ Every page says that this is a public demonstration and that personal or confide
 |---|---|
 | `APP_ENV` | `production` |
 | `DEMO_MODE` | `true`; the application refuses to start in production without it |
+| `DEMO_QUICK_LOGIN` | `false` by default; see quick sign-in |
 | `DATABASE_URL` | The `nexora_demo_app` role on the **direct** (not pooled) endpoint, with `sslmode=verify-full` |
 | `ALLOWED_ORIGIN` | The service's exact `https` address; on Render it defaults to the service's own address |
 | `TRUSTED_PROXIES`, `CLIENT_IP_HEADER` | Set after measuring the proxy, below |
