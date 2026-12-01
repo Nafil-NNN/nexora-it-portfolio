@@ -220,7 +220,8 @@ def quick_login(site: Site, check: Checks) -> None:
     offered = [a["role"] for a in site.request("GET", "/api/v1/auth/demo-accounts").json()["accounts"]]
 
     def enter(role: str, **headers) -> httpx.Response:
-        site.sign_ins += 1
+        if "origin" not in headers:  # a wrong Origin is refused before the attempt is counted
+            site.sign_ins += 1
         return site.request("POST", "/api/v1/auth/demo-login", json={"role": role},
                             headers={"origin": site.origin, **headers})
 
