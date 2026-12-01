@@ -50,14 +50,14 @@ def main() -> int:
     print("seeded")
 
     environment = os.environ | {
-        "APP_ENV": "production", "DEMO_MODE": "true", "ALLOWED_ORIGIN": ORIGIN,
+        "APP_ENV": "production", "DEMO_MODE": "true", "RENDER_EXTERNAL_URL": ORIGIN,
         "DATABASE_URL": f"postgresql+psycopg://{demo.APP}:{application}@127.0.0.1:5432/{demo.DATABASE}",
     }
     started = time.monotonic()
     docker("run", "--detach", "--name", NAME, "--network", "host",
            "--memory", "512m", "--memory-swap", "512m", "--cpus", "0.1",
            # Values come from the environment, so they are not on the command line.
-           "--env", "APP_ENV", "--env", "DEMO_MODE", "--env", "ALLOWED_ORIGIN", "--env", "DATABASE_URL",
+           "--env", "APP_ENV", "--env", "DEMO_MODE", "--env", "RENDER_EXTERNAL_URL", "--env", "DATABASE_URL",
            IMAGE, env=environment)
     failed = True
     try:
@@ -80,6 +80,8 @@ def main() -> int:
         state = docker("inspect", "--format", "{{.State.Running}} {{.State.OOMKilled}} {{.RestartCount}}", NAME)
         print(f"running, out of memory, restarts: {state}")
         user = docker("exec", NAME, "id", "-u")
+        # The hosted DATABASE_URL names this file to verify the database's certificate.
+        docker("exec", NAME, "test", "-s", "/etc/ssl/certs/ca-certificates.crt")
         files = docker("exec", NAME, "sh", "-c", "ls /srv")
         print(f"user id: {user}; /srv holds: {' '.join(files.split())}")
 
