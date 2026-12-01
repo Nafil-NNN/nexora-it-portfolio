@@ -54,7 +54,7 @@ Use free plans only. If either service asks for payment, stop.
    .venv\Scripts\python scripts\demo_database.py provision
    ```
 
-   It asks for the host, project id and passwords at hidden prompts, creates the two roles and the database, runs the migrations, checks the application role and adds the demo data. Use two new database passwords of at least 24 letters and digits, and keep them in a password manager. Typing shows one `*` for each character received; if a paste produces only one, paste with a right-click instead. A new password that is not accepted is asked for again. `demo_database.py password-test` reports what your terminal delivers without connecting anywhere. Provisioning refuses if the roles or database already exist.
+   It asks for the host, project id and passwords at hidden prompts, creates the two roles and the database, runs the migrations, checks the application role and adds the demo data. Use two new database passwords of at least 24 letters and digits, and keep them in a password manager. Typing shows one `*` for each character received; if a paste produces only one, paste with a right-click instead. A new password that is not accepted is asked for again. `demo_database.py password-test` reports what your terminal delivers without connecting anywhere. Provisioning refuses if the roles or database already exist. If it fails, it names the step and the server's reason; `demo_database.py diagnose` then shows, without changing anything, what exists.
 3. **Render.** Create a free account, give it access to this repository only, and choose **New → Blueprint**. Check that the plan shown is **Free**. Enter `DATABASE_URL` (the command prints its form) and `ALLOWED_ORIGIN`.
 
 ## Measuring the proxy

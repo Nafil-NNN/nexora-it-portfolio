@@ -7,6 +7,7 @@ import secrets
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
@@ -119,6 +120,66 @@ def test_provisioning_refuses_a_second_run(hosted):
 
     with pytest.raises(demo.DemoRefused, match="already exists"):
         hosted.provision()
+
+
+def diagnose(hosted, admin_password=None):
+    lines: list[str] = []
+    clean = demo.diagnose(
+        hosted.target, admin_user=ADMIN, admin_password=admin_password or hosted.admin_password,
+        admin_database="postgres", owner_password=lambda: hosted.owner_password,
+        report=lines.append)
+    return clean, "\n".join(lines)
+
+
+def test_diagnose_finds_nothing_before_provisioning(hosted):
+    clean, report = diagnose(hosted)
+
+    assert clean is True
+    assert f"role {demo.OWNER}: does not exist" in report
+    assert f"database {demo.DATABASE}: does not exist" in report
+
+
+def test_diagnose_reports_a_half_made_setup_and_leaves_it(hosted):
+    hosted.server.run("postgres", f"CREATE ROLE {demo.OWNER} LOGIN")
+
+    clean, report = diagnose(hosted)
+
+    assert clean is False
+    assert f"role {demo.OWNER}: EXISTS" in report and f"role {demo.APP}: does not exist" in report
+    assert hosted.server.value(
+        "postgres", f"SELECT count(*) FROM pg_roles WHERE rolname = '{demo.OWNER}'") == 1
+
+
+def test_diagnose_looks_inside_a_provisioned_database(ready):
+    before = ready.snapshot()
+
+    clean, report = diagnose(ready)
+
+    assert clean is False
+    assert "label matches" in report and "alembic_version" in report and "rows in tickets: 24" in report
+    assert ready.snapshot() == before
+    for password in (ready.admin_password, ready.owner_password, ready.app_password):
+        assert password not in report
+
+
+def test_diagnose_connections_cannot_write(hosted):
+    with demo._read_only(hosted.target, "postgres", ADMIN, hosted.admin_password) as connection:
+        with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+            connection.execute("CREATE ROLE should_not_exist")
+
+
+def test_a_wrong_admin_password_is_explained_without_repeating_it(hosted):
+    wrong = "wrong-" + secrets.token_urlsafe(24)
+
+    with pytest.raises(demo.DemoRefused, match="password authentication failed") as looked:
+        diagnose(hosted, admin_password=wrong)
+    hosted.admin_password = wrong
+    with pytest.raises(demo.DemoRefused, match="while signing in as the admin role") as provisioned:
+        hosted.provision()
+
+    assert "Nothing was changed." in str(provisioned.value)
+    for message in (str(looked.value), str(provisioned.value)):
+        assert wrong not in message
 
 
 def test_reset_restores_the_demo_and_signs_everyone_out(ready, audit_dir):

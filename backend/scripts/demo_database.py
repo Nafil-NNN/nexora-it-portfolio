@@ -5,6 +5,7 @@
     .venv\\Scripts\\python scripts\\demo_database.py check        # read-only
     .venv\\Scripts\\python scripts\\demo_database.py reset        # deletes and reseeds the demo data
     .venv\\Scripts\\python scripts\\demo_database.py password-test  # try typing; connects nowhere
+    .venv\\Scripts\\python scripts\\demo_database.py diagnose     # read-only: what exists on Neon
 
 The endpoint host and project id are asked for, or read from NEXORA_DEMO_DB_HOST and
 NEXORA_DEMO_PROJECT_ID. Passwords are asked for at hidden prompts: they are never arguments and
@@ -97,12 +98,37 @@ def confirm(action: str, target: demo.Target, *, unattended: bool) -> bool:
     return input(f"Type the database name ({demo.DATABASE}) to continue: ").strip() == demo.DATABASE
 
 
+def admin_names() -> tuple[str, str]:
+    return (
+        setting("NEXORA_DEMO_ADMIN_ROLE", "Neon admin role [neondb_owner]: ",
+                unattended=False) or "neondb_owner",
+        setting("NEXORA_DEMO_ADMIN_DATABASE", "Neon default database [neondb]: ",
+                unattended=False) or "neondb",
+    )
+
+
+def diagnose(target: demo.Target) -> int:
+    print(f"Read-only look at {target.host}. Nothing will be changed.")
+    admin_user, admin_database = admin_names()
+    clean = demo.diagnose(
+        target, admin_user=admin_user, admin_database=admin_database,
+        admin_password=hidden(f"Password for {admin_user} (from Neon): "),
+        owner_password=lambda: hidden(f"Password for the database role {demo.OWNER}: "),
+        report=print,
+    )
+    print("Result: no demo roles or database exist. provision can be run." if clean else
+          "Result: something already exists. Do not run provision; share the lines above.")
+    return 0
+
+
 def run(command: str, unattended: bool) -> int:
     target = demo.approved_target(
         setting("NEXORA_DEMO_DB_HOST", "Neon direct endpoint host: ", unattended=unattended),
         setting("NEXORA_DEMO_PROJECT_ID", "Neon project id: ", unattended=unattended),
         certifi.where(),
     )
+    if command == "diagnose":
+        return diagnose(target)
     if command != "check" and not confirm(command.capitalize(), target, unattended=unattended):
         print("Stopped. Nothing was changed.")
         return 2
@@ -120,10 +146,7 @@ def run(command: str, unattended: bool) -> int:
         return 0
 
     if command == "provision":
-        admin_user = setting("NEXORA_DEMO_ADMIN_ROLE", "Neon admin role [neondb_owner]: ",
-                             unattended=False) or "neondb_owner"
-        admin_database = setting("NEXORA_DEMO_ADMIN_DATABASE", "Neon default database [neondb]: ",
-                                 unattended=False) or "neondb"
+        admin_user, admin_database = admin_names()
         admin_password = hidden(f"Password for {admin_user} (from Neon): ")
         print("Choose two NEW database passwords, 24 or more letters and digits, from a password "
               "manager. You will need both again.")
@@ -171,7 +194,7 @@ def report_project(confirmed: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_database.py")
-    parser.add_argument("command", choices=["provision", "check", "reset", "password-test"])
+    parser.add_argument("command", choices=["provision", "check", "reset", "password-test", "diagnose"])
     parser.add_argument("--unattended", action="store_true", help="reset only: no prompts")
     options = parser.parse_args(argv)
     if options.unattended and options.command != "reset":
