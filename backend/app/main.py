@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from app import http, web
 from app.audit import AuditLog
+from app.auth.dependencies import address_report
 from app.auth.passwords import PasswordService
 from app.auth.rate_limit import RateLimits
 from app.auth.router import router as auth_router
@@ -61,6 +62,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         """Show that the API process is running. No sign-in, no database access."""
         return {"status": "ok"}
+
+    if settings.client_ip_diagnostics:  # temporary, for measuring the hosting proxy
+        app.add_api_route(
+            "/api/v1/diagnostics/address", address_report, methods=["GET"], include_in_schema=False
+        )
 
     app.include_router(auth_router)
     app.include_router(users_router)

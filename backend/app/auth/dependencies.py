@@ -148,6 +148,16 @@ def visitor_address(request: Request) -> str:
     return address
 
 
+def address_report(request: Request) -> dict:
+    """What arrived with this request, told to its sender only. Served only with diagnostics on."""
+    headers = ("x-forwarded-for", "cf-connecting-ip", "true-client-ip")
+    return {
+        "peer": request.client.host if request.client else None,
+        "used": visitor_address(request),
+        **{name: [value[:200] for value in request.headers.getlist(name)][:5] for name in headers},
+    }
+
+
 def login_gate(request: Request, _origin: None = Depends(require_origin)) -> None:
     """Every sign-in attempt with the right Origin is counted, before anything else is looked at."""
     request.app.state.limits.login_attempt(limit_key(visitor_address(request)))
