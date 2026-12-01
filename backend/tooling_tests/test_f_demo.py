@@ -207,6 +207,9 @@ def test_setup_needs_only_the_admin_password(hosted, monkeypatch, capsys, tmp_pa
                    admin_login, value("Every other")):
         assert secret not in output
     assert hosted.admin_password not in saved.read_text(encoding="utf-8")
+    assert demo_database.saved_passwords(saved.parent) == {
+        "owner": hosted.owner_password, "application": hosted.app_password,
+        "admin": admin_login, "demo": value("Every other")}
     sign_in(hosted.app(audit_dir),
             next(a for a in seed_data.ACCOUNTS if a.role == "admin").email, admin_login)
 
