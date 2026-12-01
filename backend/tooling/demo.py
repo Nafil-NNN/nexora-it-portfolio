@@ -266,6 +266,22 @@ def verify_application(target: Target, app_password: str) -> None:
         engine.dispose()
 
 
+def open_admin(target: Target, user: str, password: str, database: str) -> psycopg.Connection:
+    return psycopg.connect(
+        host=target.host, port=target.port, dbname=database, user=user, password=password,
+        autocommit=True, connect_timeout=15, **dict(target.tls),
+    )
+
+
+def already_made(admin: psycopg.Connection) -> bool:
+    """True if the demo database or either of its roles exists."""
+    return admin.execute(
+        "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = %s)"
+        " OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ANY(%s))",
+        (DATABASE, [OWNER, APP]),
+    ).fetchone()[0]
+
+
 def provision(
     target: Target,
     *,
@@ -275,9 +291,11 @@ def provision(
     owner_password: str,
     app_password: str,
     report: Callable[[str], None] = lambda line: None,
+    connection: psycopg.Connection | None = None,
 ) -> None:
     """Create the two roles and the database, migrate it and check the application role.
 
+    Uses the given admin connection, which it closes, or opens one.
     Refuses if any of the three names exists. Role passwords are sent once, over the verified
     connection, because the service does not accept a prepared hash.
     """
@@ -285,17 +303,9 @@ def provision(
     tls = dict(target.tls)
     step = "signing in as the admin role"
     try:
-        with psycopg.connect(
-            host=target.host, port=target.port, dbname=admin_database, user=admin_user,
-            password=admin_password, autocommit=True, connect_timeout=15, **tls,
-        ) as admin:
+        with connection or open_admin(target, admin_user, admin_password, admin_database) as admin:
             step = "checking what exists"
-            taken = admin.execute(
-                "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = %s)"
-                " OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ANY(%s))",
-                (DATABASE, [OWNER, APP]),
-            ).fetchone()[0]
-            if taken:
+            if already_made(admin):
                 raise DemoRefused(
                     "The demo database or one of its roles already exists. Nothing was changed."
                 )

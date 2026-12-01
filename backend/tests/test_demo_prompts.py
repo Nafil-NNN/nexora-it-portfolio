@@ -69,3 +69,34 @@ def test_password_test_needs_no_environment_and_connects_nowhere(
     assert demo_database.main(["password-test"]) == code
     output = capsys.readouterr().out
     assert all(entry not in output for entry in entries)
+
+
+TARGET = demo.Target("ep-quiet-sun-1.ap-southeast-1.aws.neon.tech", "quiet-sun-12345678")
+
+
+@pytest.mark.parametrize("entry, password", [
+    ("  npg_abc123\t", "npg_abc123"),
+    (f"postgresql://neondb_owner:npg_abc123@{TARGET.host}/neondb?sslmode=require", "npg_abc123"),
+    ("psql 'postgresql://neondb_owner:npg_abc123@ep-quiet-sun-1-pooler.ap-southeast-1"
+     ".aws.neon.tech/neondb'", "npg_abc123"),
+])
+def test_the_admin_password_may_arrive_as_a_connection_string(entry, password):
+    assert demo_database.admin_password_from(entry, TARGET) == password
+
+
+def test_a_connection_string_for_another_endpoint_is_refused():
+    with pytest.raises(demo.DemoRefused, match="different endpoint") as refused:
+        demo_database.admin_password_from(
+            "postgresql://u:npg_abc123@ep-other.aws.neon.tech/neondb", TARGET)
+    assert "npg_abc123" not in str(refused.value)
+
+
+def test_saved_passwords_never_replace_a_file_or_enter_a_repository(tmp_path):
+    folder = tmp_path / "secrets"
+    first, second = (demo_database.save_secrets(folder, text) for text in ("one", "two"))
+    assert first != second and first.read_text() == "one" and second.read_text() == "two"
+
+    (tmp_path / "repository" / ".git").mkdir(parents=True)
+    with pytest.raises(demo.DemoRefused, match="Git repository"):
+        demo_database.save_secrets(tmp_path / "repository" / "secrets", "three")
+    assert not (tmp_path / "repository" / "secrets").exists()

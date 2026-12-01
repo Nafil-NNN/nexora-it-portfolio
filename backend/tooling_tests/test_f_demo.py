@@ -182,6 +182,44 @@ def test_a_wrong_admin_password_is_explained_without_repeating_it(hosted):
         assert wrong not in message
 
 
+def run_setup(hosted, monkeypatch, folder, *entries):
+    remaining = iter(entries)
+    monkeypatch.setattr("builtins.input", lambda question: demo.DATABASE)
+    monkeypatch.setattr(demo_database, "getpass", lambda question, echo_char: next(remaining))
+    return demo_database.setup(hosted.target, ADMIN, "postgres", folder=folder)
+
+
+def test_setup_needs_only_the_admin_password(hosted, monkeypatch, capsys, tmp_path, audit_dir):
+    wrong = "wrong-" + secrets.token_urlsafe(16)
+    url = f"postgresql://{ADMIN}:{hosted.admin_password}@{cluster.HOST}/postgres?sslmode=require"
+
+    assert run_setup(hosted, monkeypatch, tmp_path / "secrets", wrong, f"psql '{url}'") == 0
+
+    output = capsys.readouterr().out
+    assert "did not accept" in output and "7 accounts, 24 tickets" in output
+    [saved] = (tmp_path / "secrets").iterdir()
+    lines = saved.read_text(encoding="utf-8").splitlines()
+    value = lambda start: next(x for x in lines if x.startswith(start)).rsplit(" ", 1)[1]
+    hosted.owner_password = value(f"Database role {demo.OWNER}")
+    hosted.app_password = value(f"Database role {demo.APP}")
+    admin_login = value("Administrator:")
+    for secret in (wrong, hosted.admin_password, hosted.owner_password, hosted.app_password,
+                   admin_login, value("Every other")):
+        assert secret not in output
+    assert hosted.admin_password not in saved.read_text(encoding="utf-8")
+    sign_in(hosted.app(audit_dir),
+            next(a for a in seed_data.ACCOUNTS if a.role == "admin").email, admin_login)
+
+
+def test_setup_leaves_an_existing_database_alone(ready, monkeypatch, tmp_path):
+    before = ready.snapshot()
+
+    with pytest.raises(demo.DemoRefused, match="already exists"):
+        run_setup(ready, monkeypatch, tmp_path / "secrets", ready.admin_password)
+
+    assert ready.snapshot() == before and not (tmp_path / "secrets").exists()
+
+
 def test_reset_restores_the_demo_and_signs_everyone_out(ready, audit_dir):
     client = ready.app(audit_dir)
     with client:
