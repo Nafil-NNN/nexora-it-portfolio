@@ -4,10 +4,12 @@
     .venv\\Scripts\\python scripts\\demo_database.py provision    # once, on a new Neon project
     .venv\\Scripts\\python scripts\\demo_database.py check        # read-only
     .venv\\Scripts\\python scripts\\demo_database.py reset        # deletes and reseeds the demo data
+    .venv\\Scripts\\python scripts\\demo_database.py password-test  # try typing; connects nowhere
 
 The endpoint host and project id are asked for, or read from NEXORA_DEMO_DB_HOST and
 NEXORA_DEMO_PROJECT_ID. Passwords are asked for at hidden prompts: they are never arguments and
-are not stored. `reset --unattended` reads them from the environment instead, for a scheduled
+are not stored. Typing shows one * for each character received, and a new password that is not
+acceptable is asked for again. `reset --unattended` reads them from the environment instead, for a scheduled
 job that keeps them as secrets.
 
 Exit codes: 0 done; 1 refused or failed with nothing changed; 2 not started; 4 unconfirmed.
@@ -16,6 +18,7 @@ Exit codes: 0 done; 1 refused or failed with nothing changed; 2 not started; 4 u
 import argparse
 import os
 import sys
+from collections.abc import Callable
 from getpass import getpass
 from pathlib import Path
 
@@ -25,6 +28,7 @@ sys.path.insert(0, str(BACKEND))
 import certifi  # noqa: E402
 
 from app import seed, seed_data  # noqa: E402
+from app.auth.passwords import policy_problem  # noqa: E402
 from app.cli import has_console  # noqa: E402
 from app.db.guard import GuardError  # noqa: E402
 from tooling import demo  # noqa: E402
@@ -37,25 +41,51 @@ def setting(name: str, question: str, *, unattended: bool) -> str:
     return value.strip()
 
 
-def secret(name: str, question: str, *, unattended: bool, twice: bool = False) -> str:
+def hidden(question: str) -> str:
+    """One * for each character received, so a paste that did not arrive can be seen."""
+    return getpass(question, echo_char="*")
+
+
+def new_secret(question: str, problem: Callable[[str], str | None]) -> str:
+    """Ask until the entry is acceptable and repeated exactly. Ctrl+C stops."""
+    while True:
+        value = hidden(question)
+        found = problem(value)
+        if found:
+            print(f"  Not accepted: {found}. Try again, or press Ctrl+C to stop.")
+        elif hidden("Repeat it: ") != value:
+            print("  The two entries differ. Try again.")
+        else:
+            return value
+
+
+def differing(problem: Callable[[str], str | None], other: str) -> Callable[[str], str | None]:
+    return lambda value: problem(value) or (
+        "it must differ from the previous password" if value == other else None
+    )
+
+
+def secret(name: str, question: str, *, unattended: bool) -> str:
     if unattended:
         value = os.environ.get(name, "")
         if not value:
             raise demo.DemoRefused(f"{name} is not set")
         return value
-    value = getpass(question)
-    if twice and getpass("Repeat it: ") != value:
-        raise demo.DemoRefused("The two entries differ")
-    return value
+    return hidden(question)
 
 
 def demo_passwords(*, unattended: bool) -> seed.SeedPasswords:
-    passwords = seed.SeedPasswords(
-        secret("NEXORA_DEMO_ADMIN_PASSWORD", "Demo administrator password (12-128 characters): ",
-               unattended=unattended, twice=True),
-        secret("NEXORA_DEMO_PASSWORD", "Password for the other demo accounts: ",
-               unattended=unattended, twice=True),
-    )
+    admin_question = "Demo administrator password (12-128 characters): "
+    other_question = "Password for the other demo accounts: "
+    if unattended:
+        passwords = seed.SeedPasswords(
+            secret("NEXORA_DEMO_ADMIN_PASSWORD", admin_question, unattended=True),
+            secret("NEXORA_DEMO_PASSWORD", other_question, unattended=True),
+        )
+    else:
+        admin = new_secret(admin_question, policy_problem)
+        passwords = seed.SeedPasswords(
+            admin, new_secret(other_question, differing(policy_problem, admin)))
     passwords.check()
     return passwords
 
@@ -94,11 +124,13 @@ def run(command: str, unattended: bool) -> int:
                              unattended=False) or "neondb_owner"
         admin_database = setting("NEXORA_DEMO_ADMIN_DATABASE", "Neon default database [neondb]: ",
                                  unattended=False) or "neondb"
-        admin_password = getpass(f"Password for {admin_user} (from Neon): ")
+        admin_password = hidden(f"Password for {admin_user} (from Neon): ")
         print("Choose two NEW database passwords, 24 or more letters and digits, from a password "
               "manager. You will need both again.")
-        owner_password = secret("", f"New password for {demo.OWNER}: ", unattended=False, twice=True)
-        app_password = secret("", f"New password for {demo.APP}: ", unattended=False, twice=True)
+        owner_password = new_secret(
+            f"New password for {demo.OWNER}: ", demo.role_password_problem)
+        app_password = new_secret(
+            f"New password for {demo.APP}: ", differing(demo.role_password_problem, owner_password))
         demo.check_role_passwords(owner_password, app_password)
         passwords = demo_passwords(unattended=False)
         demo.provision(
@@ -120,6 +152,18 @@ def run(command: str, unattended: bool) -> int:
     return 0
 
 
+def password_test() -> int:
+    """Say what the terminal delivers, without showing, keeping or sending it."""
+    print("Nothing is stored or sent. Enter a password the way you would when provisioning.")
+    value = hidden("Password: ")
+    matches = hidden("Repeat it: ") == value
+    problem = demo.role_password_problem(value)
+    print(demo.describe_characters(value))
+    print(f"Acceptable as a database role password: {'no' if problem else 'yes'}")
+    print(f"Repeat matches: {'yes' if matches else 'no'}")
+    return 0 if matches and not problem else 1
+
+
 def report_project(confirmed: bool) -> None:
     print("Project id: confirmed by the server." if confirmed else
           "Project id: matches the database label; the server does not report it.")
@@ -127,18 +171,21 @@ def report_project(confirmed: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_database.py")
-    parser.add_argument("command", choices=["provision", "check", "reset"])
+    parser.add_argument("command", choices=["provision", "check", "reset", "password-test"])
     parser.add_argument("--unattended", action="store_true", help="reset only: no prompts")
     options = parser.parse_args(argv)
     if options.unattended and options.command != "reset":
         parser.error("--unattended is for reset only")
-    if os.environ.get("APP_ENV") != demo.ENVIRONMENT.value:
+    is_test = options.command == "password-test"
+    if not is_test and os.environ.get("APP_ENV") != demo.ENVIRONMENT.value:
         print(f"Set APP_ENV to {demo.ENVIRONMENT.value} in this shell.")
         return 2
     if not options.unattended and not has_console():
         print("Run this in an interactive terminal so the password prompts stay hidden.")
         return 2
     try:
+        if is_test:
+            return password_test()
         return run(options.command, options.unattended)
     except demo.DemoUnconfirmed as error:
         print(error)

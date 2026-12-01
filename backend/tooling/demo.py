@@ -43,6 +43,7 @@ _NEON_HOST = re.compile(r"ep-[a-z0-9-]+(\.[a-z0-9-]+)*\.neon\.tech")
 _PROJECT = re.compile(r"[a-z0-9]+(-[a-z0-9]+)+")
 # Safe to place in a connection URL as it is.
 _ROLE_PASSWORD = re.compile(r"[A-Za-z0-9_.~-]{24,128}")
+_ROLE_CHARACTER = re.compile(r"[A-Za-z0-9_.~-]")
 
 
 class DemoRefused(RuntimeError):
@@ -77,12 +78,27 @@ def approved_target(host: str, project_id: str, ca_file: str) -> Target:
     return Target(host, project_id, tls=(("sslmode", "verify-full"), ("sslrootcert", ca_file)))
 
 
+def describe_characters(value: str) -> str:
+    """What was received, by count only: never any of the characters themselves."""
+    refused = [c for c in value if not _ROLE_CHARACTER.fullmatch(c)]
+    spaces = sum(c.isspace() for c in refused)
+    controls = sum(not c.isspace() and not c.isprintable() for c in refused)
+    return (f"{len(value)} characters received; not allowed: {spaces} spaces, "
+            f"{controls} control codes, {len(refused) - spaces - controls} other symbols")
+
+
+def role_password_problem(value: str) -> str | None:
+    """Why this cannot be a database role password, or None."""
+    if _ROLE_PASSWORD.fullmatch(value):
+        return None
+    return f"needs 24 to 128 letters, digits or _ . ~ - ({describe_characters(value)})"
+
+
 def check_role_passwords(owner_password: str, app_password: str) -> None:
     for label, value in (("owner", owner_password), ("application", app_password)):
-        if not _ROLE_PASSWORD.fullmatch(value):
-            raise DemoRefused(
-                f"The {label} role password needs 24 to 128 letters, digits or _ . ~ -"
-            )
+        problem = role_password_problem(value)
+        if problem:
+            raise DemoRefused(f"The {label} role password {problem}")
     if owner_password == app_password:
         raise DemoRefused("The two database role passwords must differ")
 
